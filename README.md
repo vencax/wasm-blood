@@ -1,0 +1,209 @@
+# NBlood-WASM: Blood (1997) in the Browser
+
+A client-side WebAssembly port of Monolith Productions' legendary 1997 FPS **Blood**, bringing Caleb's dark, occult vengeance directly to modern web browsers with zero installation.
+
+This project ports [NotBlood](https://github.com/clipmove/NotBlood) to WebAssembly via Emscripten, leveraging WebGL for hardware-accelerated rendering, the Web Audio API for atmospheric sound and music, and IndexedDB for persistent local storage.
+
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Background & Motivation](#background--motivation)
+- [Architecture & Technology Stack](#architecture--technology-stack)
+  - [Core Engine](#core-engine)
+  - [Build System & Toolchain](#build-system--toolchain)
+  - [Video & Rendering](#video--rendering)
+  - [Audio Subsystem](#audio-subsystem)
+  - [Main Loop Execution Model](#main-loop-execution-model)
+  - [Filesystem & Storage](#filesystem--storage)
+- [Game Asset Strategy & Legal Compliance](#game-asset-strategy--legal-compliance)
+  - [Bundled Shareware (Episode 1)](#bundled-shareware-episode-1)
+  - [Client-Side Retail Asset Loader](#client-side-retail-asset-loader)
+- [Web Frontend & UX Requirements](#web-frontend--ux-requirements)
+- [Roadmap & Phased Milestones](#roadmap--phased-milestones)
+  - [Phase 1: Proof-of-Concept (PoC)](#phase-1-proof-of-concept-poc)
+  - [Phase 2: Minimum Viable Product (MVP)](#phase-2-minimum-viable-product-mvp)
+  - [Phase 3: Retail Asset Support & Optimization](#phase-3-retail-asset-support--optimization)
+  - [Phase 4: Extended Features & Multiplayer](#phase-4-extended-features--multiplayer)
+- [Technical Challenges & Mitigations](#technical-challenges--mitigations)
+- [References & Prior Art](#references--prior-art)
+
+---
+
+## Overview
+
+_Blood_ (1997), built on Ken Silverman's Build Engine, is renowned for its intense combat, detailed voxel and sprite art, intricate level mechanics, and macabre atmosphere. While ports like [EDuke32-WASM](https://github.com/DigitalCyberSoft/eduke32-wasm) have successfully brought _Duke Nukem 3D_ to browser environments, _Blood_ has historically relied either on DOSBox web emulation or native desktop source ports.
+
+**NBlood-WASM** provides a true native source port running compiled C/C++ code inside WebAssembly at 60+ FPS, offering crisp rendering, low input latency, responsive mouse look, and seamless asset persistence without needing full DOS machine emulation.
+
+---
+
+## Background & Motivation
+
+Unlike _Duke Nukem 3D_ whose source code was released early on, _Blood_'s original source code was never officially released by Monolith / Atari. The community reconstructed the engine through [NBlood](https://github.com/nukeykt/NBlood), created by Alexander Makarov (NukeyKT), which provides a byte-accurate reverse engineering of the original DOS executable integrated into the EDuke32 Build engine framework.
+
+Because NBlood shares substantial architectural heritage and build patterns with EDuke32, the techniques pioneered by [DigitalCyberSoft/eduke32-wasm](https://github.com/DigitalCyberSoft/eduke32-wasm) serve as a direct foundation for compiling NBlood to WebAssembly.
+
+---
+
+## Architecture & Technology Stack
+
+```mermaid
+graph TD
+    subgraph Browser ["Web Browser Environment"]
+        subgraph WebLayer ["Web Frontend & UX"]
+            HTML5["HTML5 Canvas + UI Shell"]
+            InputHandler["Keyboard & Pointer Lock API"]
+            AssetPicker["Local Asset File Picker (Drag & Drop)"]
+        end
+
+        subgraph EmscriptenBridge ["Emscripten Platform Layer"]
+            SDL2_Video["SDL2 Video -> WebGL 1.0 / 2.0"]
+            SDL2_Audio["SDL2 Audio -> Web Audio API"]
+            Asyncify["Emscripten ASYNCIFY / Loop Bridge"]
+            VFS["Emscripten Virtual Filesystem (MEMFS)"]
+            IDBFS["IndexedDB File System (Persistent Saves & Assets)"]
+        end
+
+        subgraph CoreWasm ["WebAssembly Engine Core"]
+            NBloodCore["NBlood C Source"]
+            BuildEngine["Build Engine Core (Polymost / Software)"]
+            GameLogic["Blood Game Logic (Caleb, Enemies, Traps)"]
+            ResourceLoader["RFF / ART / MAP / Sound Handlers"]
+        end
+    end
+
+    HTML5 <--> SDL2_Video
+    InputHandler --> NBloodCore
+    AssetPicker --> VFS
+    VFS <--> IDBFS
+    SDL2_Audio <--> NBloodCore
+    Asyncify <--> NBloodCore
+    NBloodCore --> BuildEngine
+    NBloodCore --> GameLogic
+    NBloodCore --> ResourceLoader
+```
+
+### Core Engine
+
+- **Upstream**: [nukeykt/NBlood](https://github.com/nukeykt/NBlood)
+- **Language**: C / C++
+- **Dependencies**: SDL2, Vorbis / Ogg, Zlib.
+
+### Build System & Toolchain
+
+- **Compiler**: [Emscripten](https://emscripten.org/) (`emcc` / `em++`) targeting WebAssembly (`wasm32`).
+- **Flags & Options**:
+  - `-s USE_SDL=2` for windowing, video context, input events, and audio callbacks.
+  - `-s WASM=1` with optimized code generation (`-O2` / `-O3`).
+  - `-s ALLOW_MEMORY_GROWTH=1` (starting with an initial memory pool of 128 MB, expandable to 512 MB).
+
+### Video & Rendering
+
+- **Backend**: SDL2 video initialized over an HTML5 `<canvas>` element via WebGL 1.0 or 2.0 context.
+- **Render Modes**:
+  - Classic 8-bit software rendering (blitted to WebGL texture) for authentic retro palette effects.
+  - Polymost 3D accelerated renderer for higher resolutions and widescreen aspect ratios.
+- **Aspect Ratio**: Correct 4:3 pillarboxed display with optional widescreen scaling.
+
+### Audio Subsystem
+
+- **Sound Effects**: 8-bit / 16-bit digital audio loaded from `SOUNDS.RFF` streamed through SDL2 audio into the browser's `AudioContext`.
+- **Music**:
+  - CD Audio tracks (ambient score by Daniel Bernstein and Guy Whitmore) supported via OGG / Vorbis files streamed directly.
+  - MIDI playback supported via bundled soundfonts (SoundFont2 / Timidity engine or Web Audio synthesizer).
+
+### Main Loop Execution Model
+
+1. **Phase 1 (Proof-of-Concept)**: Utilize Emscripten **`ASYNCIFY`** (`-s ASYNCIFY=1`). This allows the existing synchronous `while (gameRunning) { ... }` game loop in NBlood to yield execution to the browser's event loop with minimal intrusive code refactoring.
+2. **Phase 2 & 3 (Performance Optimization)**: Refactor the primary game loop into a non-blocking callback registered via `emscripten_set_main_loop_arg()` synchronized with the browser's `requestAnimationFrame()`. This eliminates the memory and call-stack overhead of ASYNCIFY.
+
+### Filesystem & Storage
+
+- **In-Memory (MEMFS)**: Fast virtual memory filesystem containing active game resources during play.
+- **Persistent Storage (`IDBFS`)**: Emscripten's IndexedDB filesystem synchronizes local savegames (`*.SAV`), custom configuration (`BLOOD.CFG`), and user-uploaded retail files between browser sessions across reloads.
+
+---
+
+## Game Asset Strategy & Legal Compliance
+
+To ensure compliance with intellectual property laws while maximizing ease of use, NBlood-WASM employs a **dual-asset delivery model**:
+
+### Bundled Shareware (Episode 1)
+
+- The initial release includes Monolith's original, freely distributable **Blood Shareware Episode 1 ("They Shall Not Pass")** (files `BLOOD0.DAT`, `BLOOD.INI`, `SOUNDS.RFF`, `TILES000.ART`, etc.).
+- Users can click and play immediately in their browser without downloading, extracting, or configuring any files.
+
+### Client-Side Retail Asset Loader
+
+- Players who own the full game (_One Unit: Whole Blood_, GOG, or Steam releases) can load their retail assets (`BLOOD.RFF`, `GUI.RFF`, CD audio tracks, _Cryptic Passage_ / _Plasma Pak_ expansions).
+- Assets are selected via an intuitive HTML5 drag-and-drop zone or file picker.
+- Files are parsed and written directly into the browser's local `IDBFS` (IndexedDB). **No game files are ever uploaded to a remote server.**
+- Once saved in IndexedDB, retail content persists permanently on the client machine.
+
+---
+
+## Web Frontend & UX Requirements
+
+- **Canvas & Scaling**: Resizable HTML5 canvas with integer scaling options, aspect ratio preservation, and a one-click Fullscreen toggle (using the HTML5 Fullscreen API).
+- **Mouse & Aiming**: Full **Pointer Lock API** integration, locking the cursor to the canvas on click for smooth 360° mouse-look and crosshair aiming without cursor drift.
+- **Controls & Keymapping**: Support for standard WASD + mouselook FPS controls, with configurable bindings stored in local configuration.
+- **Status Overlay**:
+  - Loading bar indicating asset unpacking and WebAssembly instantiation progress.
+  - Performance HUD (FPS counter, frame times, WebAssembly memory utilization).
+  - Error dialogs with actionable hints (e.g., missing RFF file detection).
+
+---
+
+## Roadmap & Phased Milestones
+
+### Phase 1: Proof-of-Concept (PoC)
+
+- [ ] Set up Emscripten build configuration for the NBlood codebase.
+- [ ] Resolve SDL2, Zlib, and Ogg/Vorbis dependencies under Emscripten.
+- [ ] Integrate Emscripten `ASYNCIFY` into NBlood's main execution loop.
+- [ ] Compile a minimal WASM binary capable of mounting bundled Shareware Episode 1 assets.
+- [ ] Verify playable rendering, keyboard movement, and map progression on **E1M1: Cradle to the Grave**.
+
+### Phase 2: Minimum Viable Product (MVP)
+
+- [ ] Integrate Pointer Lock API for smooth mouselook and mouse firing.
+- [ ] Implement full digital sound effects playback via SDL2 audio / Web Audio.
+- [ ] Integrate CD audio music playback (OGG track streaming).
+- [ ] Connect `IDBFS` to persist user settings (`BLOOD.CFG`) and savegame slots across page reloads.
+- [ ] Build a clean, responsive web wrapper with fullscreen support and pause handling.
+
+### Phase 3: Retail Asset Support & Optimization
+
+- [ ] Create a client-side Asset Manager UI supporting drag-and-drop ingestion of retail _One Unit: Whole Blood_ and expansions.
+- [ ] Implement episode selector supporting Episodes 2 through 6 and _Cryptic Passage_.
+- [ ] Refactor the main loop from `ASYNCIFY` to `emscripten_set_main_loop()` for higher framerates and lower memory overhead.
+- [ ] Optimize WebGL texture uploads and palette transitions.
+
+### Phase 4: Extended Features & Multiplayer
+
+- [ ] Implement browser-based **Bloodbath (Multiplayer)** using WebRTC data channels or WebSocket relay servers.
+- [ ] Add touch controls and virtual joysticks for mobile and tablet browsers.
+- [ ] Add Gamepad API support for standard game controllers.
+
+---
+
+## Technical Challenges & Mitigations
+
+| Challenge                              | Risk                                                                             | Proposed Mitigation                                                                                                                     |
+| :------------------------------------- | :------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------- |
+| **Blocking Game Loop**                 | Browser tabs freeze when C code executes an infinite `while` loop.               | Use Emscripten `ASYNCIFY` in Phase 1 for fast prototyping; refactor to `requestAnimationFrame` ticks in Phase 3.                        |
+| **IndexedDB Asynchrony**               | POSIX file I/O in C expects synchronous reads, but IndexedDB is asynchronous.    | Preload essential game files from IndexedDB to in-memory `MEMFS` at startup; flush saves back to `IDBFS` asynchronously on save events. |
+| **Audio Latency & Web Audio Policies** | Browsers block audio playback until user interaction.                            | Suspend audio initialization until the user clicks the "Start Game" canvas banner; use small SDL audio buffer sizes (512–1024 samples). |
+| **Pointer Lock Escape**                | Pressing `Escape` exits pointer lock but opens the in-game menu.                 | Detect pointer lock release and trigger the in-game menu; click-to-resume re-engages lock smoothly.                                     |
+| **Memory Consumption**                 | Unpacking large retail ART and sound files could exceed initial heap allocation. | Configure dynamic memory growth (`-s ALLOW_MEMORY_GROWTH=1`) and optimize asset streaming from MEMFS.                                   |
+
+---
+
+## References & Prior Art
+
+- [nukeykt/NBlood](https://github.com/nukeykt/NBlood) — Accurate C source port of Blood by Alexander Makarov.
+- [DigitalCyberSoft/eduke32-wasm](https://github.com/DigitalCyberSoft/eduke32-wasm) — Reference WebAssembly port of EDuke32.
+- [EDuke32 Project Family](https://wiki.eduke32.com/wiki/EDuke32_Project_Family) — Documentation of the Build engine source port lineage.
+- [Emscripten Documentation](https://emscripten.org/docs/) — Guide to porting C/C++ and SDL2 applications to WebAssembly.
