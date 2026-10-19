@@ -21,6 +21,7 @@ This project ports **[NotBlood](https://github.com/clipmove/NotBlood)** (an enha
   - [Bundled Shareware (Episode 1)](#bundled-shareware-episode-1)
   - [Client-Side Retail Asset Loader](#client-side-retail-asset-loader)
 - [Web Frontend & UX Requirements](#web-frontend--ux-requirements)
+- [Quick Start: Building & Running](#quick-start-building--running)
 - [Roadmap & Phased Milestones](#roadmap--phased-milestones)
   - [Phase 1: Proof-of-Concept (PoC)](#phase-1-proof-of-concept-poc)
   - [Phase 2: Minimum Viable Product (MVP)](#phase-2-minimum-viable-product-mvp)
@@ -157,14 +158,55 @@ To ensure compliance with intellectual property laws while maximizing ease of us
 
 ---
 
+## Quick Start: Building & Running
+
+### 1. Development Shell (Nix)
+
+Enter the nix development environment containing Emscripten, GNU Make, Python 3, and tools:
+
+```bash
+nix develop
+# or with legacy Nix:
+nix-shell
+```
+
+### 2. Compiling
+
+Shareware assets (Episode 1) are automatically fetched and unpacked during the build if not already present.
+
+- **Multi-File Build** (`notblood.js`, `notblood.wasm`, `notblood.data`):
+  ```bash
+  make blood PLATFORM=EMSCRIPTEN
+  ```
+- **Single-File Standalone Bundle** (`notblood.html`):
+  ```bash
+  make blood PLATFORM=EMSCRIPTEN EM_SINGLE_FILE=1
+  ```
+
+### 3. Running Locally
+
+Serve the workspace directory with any local HTTP server:
+
+```bash
+python3 -m http.server 8080
+```
+
+Open your browser at:
+- **`http://localhost:8080/`** (multi-file web launcher)
+- or **`http://localhost:8080/notblood.html`** (single-file bundle)
+
+Click the canvas to lock the mouse and begin playing Episode 1.
+
+---
+
 ## Roadmap & Phased Milestones
 
 ### Phase 1: Proof-of-Concept (PoC)
-- [ ] Set up Emscripten build configuration for the [NotBlood](https://github.com/clipmove/NotBlood) codebase.
-- [ ] Resolve SDL2, Zlib, and Ogg/Vorbis dependencies under Emscripten.
-- [ ] Integrate Emscripten `ASYNCIFY` into NotBlood's main execution loop.
-- [ ] Compile a minimal WASM binary capable of mounting bundled Shareware Episode 1 assets.
-- [ ] Verify playable rendering, keyboard movement, and map progression on **E1M1: Cradle to the Grave**.
+- [x] Set up Emscripten build configuration for the [NotBlood](https://github.com/clipmove/NotBlood) codebase.
+- [x] Resolve SDL2, Zlib, and Ogg/Vorbis dependencies under Emscripten.
+- [x] Integrate Emscripten `ASYNCIFY` into NotBlood's main execution loop.
+- [x] Compile a minimal WASM binary capable of mounting bundled Shareware Episode 1 assets.
+- [x] Verify playable rendering, keyboard movement, and map progression on **E1M1: Cradle to the Grave**.
 
 ### Phase 2: Minimum Viable Product (MVP)
 - [ ] Integrate Pointer Lock API for smooth mouselook and mouse firing.
