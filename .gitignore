@@ -9,6 +9,14 @@ obj/
 /ekenbuild-editor
 
 /nblood
+/notblood
+/notblood.js
+/notblood.wasm
+/notblood.data
+/notblood.html
+/.emscripten_cache/
+/build/
+/tools/blast_unpack
 /rednukem
 /rrmapster32
 /pcexhumed

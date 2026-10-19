@@ -76,6 +76,14 @@ endif
 ifeq ($(PLATFORM),WII)
     EXESUFFIX := .elf
 endif
+ifeq ($(PLATFORM),EMSCRIPTEN)
+    EM_SINGLE_FILE ?= 0
+    ifneq (0,$(EM_SINGLE_FILE))
+        EXESUFFIX := .html
+    else
+        EXESUFFIX := .js
+    endif
+endif
 ifeq ($(PLATFORM),WINDOWS)
     EXESUFFIX := .exe
     DLLSUFFIX := .dll
@@ -212,6 +220,9 @@ ifeq ($(AS),as)
 endif
 
 CLANG := 0
+ifeq ($(PLATFORM),EMSCRIPTEN)
+    override CLANG := 1
+endif
 ifeq ($(findstring clang,$(CC) $(MAKECMDGOALS)),clang)
     override CLANG := 1
     CLANGNAME := $(CC)
@@ -290,6 +301,8 @@ else ifeq ($(PLATFORM),WII)
     IMPLICIT_ARCH := ppc
 else ifeq ($(PLATFORM),$(filter $(PLATFORM),DINGOO GCW))
     IMPLICIT_ARCH := mipsel
+else ifeq ($(PLATFORM),EMSCRIPTEN)
+    IMPLICIT_ARCH := wasm32
 else
     ifneq ($(ARCH),)
         override ARCH := $(subst i486,i386,$(subst i586,i386,$(subst i686,i386,$(strip $(ARCH)))))
@@ -304,6 +317,19 @@ else
     ifeq ($(findstring arm64,$(IMPLICIT_ARCH)),arm64)
         BITS := 64
     endif
+endif
+
+ifeq ($(PLATFORM),EMSCRIPTEN)
+    # WebAssembly (Emscripten): replace the host toolchain
+    override CC := emcc -x c
+    override CXX := em++ -x c++
+    override COBJC := emcc -x objective-c
+    override COBJCXX := em++ -x objective-c++
+    override L_CC := emcc
+    override L_CXX := em++
+    override AR := emar
+    override RANLIB := emranlib
+    override STRIP :=
 endif
 
 
@@ -391,6 +417,16 @@ else ifeq ($(PLATFORM),$(filter $(PLATFORM),DINGOO GCW))
     override NOASM := 1
 else ifeq ($(PLATFORM),$(filter $(PLATFORM),BEOS))
     override NOASM := 1
+else ifeq ($(PLATFORM),EMSCRIPTEN)
+    override USE_OPENGL := 0
+    override NOASM := 1
+    override HAVE_GTK2 := 0
+    override NETCODE := 0
+    override HAVE_VORBIS := 0
+    override HAVE_FLAC := 0
+    override STARTUP_WINDOW := 0
+    override SDL_STATIC := 0
+    override USE_MIMALLOC := 0
 endif
 
 ifneq (i386,$(strip $(IMPLICIT_ARCH)))
@@ -439,6 +475,10 @@ ifeq ($(RELEASE),0)
 else
     OPTLEVEL := 2
     LTO := 1
+endif
+
+ifeq ($(PLATFORM),EMSCRIPTEN)
+    override LTO := 0
 endif
 
 ifeq (0,$(CLANG))
@@ -592,9 +632,14 @@ ifeq ($(PACKAGE_REPOSITORY),0)
     COMMONFLAGS += -O$(OPTLEVEL) $(OPTOPT)
 endif
 
+ifeq ($(PLATFORM),EMSCRIPTEN)
+define LF
+endef
+else
 define LF
 -save-temps=obj -dumpdir $1
 endef
+endif
 
 ifneq (0,$(LTO))
     COMPILERFLAGS += -DUSING_LTO
@@ -928,6 +973,26 @@ ifeq ($(RENDERTYPE),SDL)
         SDLCONFIG :=
     endif
 
+    ifeq ($(PLATFORM),EMSCRIPTEN)
+        override SDLCONFIG :=
+        GAME_DATA_DIR ?= build/shareware
+        COMPILERFLAGS += -sUSE_SDL=2 -fwrapv
+        LINKERFLAGS += -sUSE_SDL=2 -sALLOW_MEMORY_GROWTH=1 -sASYNCIFY -sEXIT_RUNTIME=1
+        LINKERFLAGS += -sSTACK_SIZE=16MB -sINITIAL_MEMORY=256MB -sASYNCIFY_STACK_SIZE=16777216
+        LINKERFLAGS += -sEXPORTED_RUNTIME_METHODS=FS,callMain,ccall,cwrap
+        LINKERFLAGS += -sEXPORTED_FUNCTIONS=_main,_malloc,_free
+        ifneq (0,$(EM_SINGLE_FILE))
+            LINKERFLAGS += -sSINGLE_FILE=1 --shell-file platform/emscripten/shell.html
+            ifneq ($(strip $(GAME_DATA_DIR)),)
+                LINKERFLAGS += --embed-file "$(GAME_DATA_DIR)@/"
+            endif
+        else
+            ifneq ($(strip $(GAME_DATA_DIR)),)
+                LINKERFLAGS += --preload-file "$(GAME_DATA_DIR)@/"
+            endif
+        endif
+    endif
+
     ifneq ($(strip $(SDLCONFIG)),)
         ifeq ($(strip $(shell $(SDLCONFIG) --version $(DONT_PRINT_STDERR))),)
             override SDLCONFIG :=
@@ -996,11 +1061,13 @@ ifeq ($(PLATFORM),WINDOWS)
     # -lshfolder
 else ifeq ($(PLATFORM),WII)
     LIBS += -laesnd_tueidj -lfat -lwiiuse -lbte -lwiikeyboard -logc
+else ifeq ($(PLATFORM),EMSCRIPTEN)
+    # Emscripten provides its own libc and WebGL/audio runtime
 else ifeq ($(SUBPLATFORM),LINUX)
     LIBS += -lrt -latomic
 endif
 
-ifeq (,$(filter $(PLATFORM),WINDOWS WII))
+ifeq (,$(filter $(PLATFORM),WINDOWS WII EMSCRIPTEN))
     ifneq ($(PLATFORM),BSD)
         LIBS += -ldl
     endif

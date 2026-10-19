@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>NotBlood-WASM: Blood (1997) in the Browser</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #0d0d0d;
+      color: #e6e6e6;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    #game-container {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100vw;
+      height: 100vh;
+      background: #000;
+    }
+    #canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      max-width: calc(100vh * 4 / 3);
+      max-height: calc(100vw * 3 / 4);
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      cursor: crosshair;
+      outline: none;
+    }
+    #overlay {
+      position: absolute;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(10, 5, 5, 0.88);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      transition: opacity 0.3s;
+    }
+    #overlay.hidden { display: none; }
+    h1 {
+      font-size: 2.4rem;
+      color: #e52521;
+      text-shadow: 0 0 12px rgba(229, 37, 33, 0.7);
+      margin-bottom: 0.4rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+    p { margin-bottom: 1rem; color: #aaa; font-size: 1rem; }
+    #status {
+      font-family: monospace;
+      font-size: 0.95rem;
+      color: #ffb703;
+      margin-top: 10px;
+    }
+    .progress-bar-container {
+      width: 340px;
+      height: 14px;
+      background: #222;
+      border: 1px solid #444;
+      border-radius: 7px;
+      overflow: hidden;
+      margin-top: 15px;
+    }
+    #progress-bar {
+      width: 0%;
+      height: 100%;
+      background: #e52521;
+      transition: width 0.1s;
+    }
+    #click-to-play-btn {
+      display: none;
+      margin-top: 20px;
+      padding: 12px 28px;
+      background: #8b0000;
+      color: #fff;
+      border: 1px solid #ff4d4d;
+      border-radius: 4px;
+      font-size: 1.1rem;
+      font-weight: bold;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      box-shadow: 0 0 15px rgba(255, 0, 0, 0.4);
+    }
+    #click-to-play-btn:hover { background: #b30000; }
+    .controls-hint {
+      margin-top: 20px;
+      font-size: 0.85rem;
+      color: #888;
+      text-align: center;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+    <div id="overlay">
+      <h1>NotBlood</h1>
+      <p>Blood (1997) &bull; WebAssembly Port</p>
+      <div id="status">Downloading WebAssembly binary and game assets...</div>
+      <div class="progress-bar-container" id="progress-container">
+        <div id="progress-bar"></div>
+      </div>
+      <button id="click-to-play-btn" onclick="startGame()">Click to Enter the Crypt</button>
+      <div class="controls-hint">
+        WASD to Move &bull; Mouse to Aim & Shoot &bull; Space to Open/Use &bull; Esc for Menu<br>
+        Click locks mouse cursor (Pointer Lock)
+      </div>
+    </div>
+  </div>
+
+  <script>
+    var statusElem = document.getElementById('status');
+    var progressBar = document.getElementById('progress-bar');
+    var progressContainer = document.getElementById('progress-container');
+    var playBtn = document.getElementById('click-to-play-btn');
+    var overlay = document.getElementById('overlay');
+    var canvas = document.getElementById('canvas');
+
+    function resumeAudio() {
+      if (typeof Module !== 'undefined' && Module.SDL2 && Module.SDL2.audioContext) {
+        if (Module.SDL2.audioContext.state === 'suspended') {
+          Module.SDL2.audioContext.resume();
+        }
+      }
+    }
+
+    function lockPointer() {
+      canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
+      if (canvas.requestPointerLock) {
+        canvas.requestPointerLock();
+      }
+    }
+
+    function startGame() {
+      resumeAudio();
+      lockPointer();
+      overlay.classList.add('hidden');
+      canvas.focus();
+    }
+
+    canvas.addEventListener('click', function() {
+      resumeAudio();
+      lockPointer();
+    });
+
+    var Module = {
+      preRun: [],
+      postRun: [function() {
+        statusElem.textContent = "Engine initialized!";
+        progressContainer.style.display = 'none';
+        playBtn.style.display = 'block';
+      }],
+      print: function(text) {
+        console.log("[NotBlood stdout] " + text);
+      },
+      printErr: function(text) {
+        console.error("[NotBlood stderr] " + text);
+      },
+      canvas: (function() {
+        return canvas;
+      })(),
+      setStatus: function(text) {
+        if (!Module.setStatus.last) Module.setStatus.last = { time: Date.now(), text: '' };
+        if (text === Module.setStatus.last.text) return;
+        var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
+        if (m) {
+          var current = parseFloat(m[2]);
+          var total = parseFloat(m[4]);
+          var pct = Math.round((current / total) * 100);
+          progressBar.style.width = pct + '%';
+          statusElem.textContent = m[1] + " (" + pct + "%)";
+        } else {
+          statusElem.textContent = text;
+        }
+      },
+      totalDependencies: 0,
+      monitorRunDependencies: function(left) {
+        this.totalDependencies = Math.max(this.totalDependencies, left);
+        if (left) {
+          Module.setStatus('Preparing assets (' + (this.totalDependencies - left) + '/' + this.totalDependencies + ')...');
+        } else {
+          Module.setStatus('All downloads complete.');
+        }
+      }
+    };
+
+    window.onerror = function(event) {
+      statusElem.textContent = 'Error: ' + event;
+      statusElem.style.color = '#ff4d4d';
+    };
+
+    // Dynamically load notblood.js from same directory or parent directory
+    var script = document.createElement('script');
+    script.async = true;
+    script.src = (window.location.pathname.endsWith('/') || window.location.pathname.endsWith('index.html'))
+      ? (window.location.pathname.indexOf('platform/emscripten') !== -1 ? '../../notblood.js' : 'notblood.js')
+      : 'notblood.js';
+    document.body.appendChild(script);
+  </script>
+</body>
+</html>

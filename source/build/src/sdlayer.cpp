@@ -3,6 +3,10 @@
 
 #include <signal.h>
 
+#ifdef __EMSCRIPTEN__
+# include <emscripten.h>
+#endif
+
 #include "a.h"
 #include "build.h"
 #include "cache1d.h"
@@ -322,7 +326,7 @@ void wm_setapptitle(const char *name)
 //
 
 /* XXX: libexecinfo could be used on systems without gnu libc. */
-#if !defined _WIN32 && defined __GNUC__ && !defined __OpenBSD__ && !(defined __APPLE__ && defined __BIG_ENDIAN__) && !defined GEKKO && !defined EDUKE32_TOUCH_DEVICES && !defined __OPENDINGUX__
+#if !defined _WIN32 && defined __GNUC__ && !defined __OpenBSD__ && !(defined __APPLE__ && defined __BIG_ENDIAN__) && !defined GEKKO && !defined EDUKE32_TOUCH_DEVICES && !defined __OPENDINGUX__ && !defined __EMSCRIPTEN__
 # define PRINTSTACKONSEGV 1
 # include <execinfo.h>
 #endif
@@ -2268,6 +2272,9 @@ void videoShowFrame(int32_t w)
     SDL_Flip(sdl_surface);
 #endif
     MicroProfileFlip();
+#ifdef __EMSCRIPTEN__
+    emscripten_sleep(1);
+#endif
 }
 
 //
@@ -2932,6 +2939,9 @@ int32_t handleevents(void)
     }
 
     rv = handleevents_pollsdl();
+#ifdef __EMSCRIPTEN__
+    emscripten_sleep(1);
+#endif
 
     inputchecked = 0;
     timerUpdateClock();

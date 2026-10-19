@@ -711,6 +711,14 @@ endif
 
 endef
 
+ifeq ($(PLATFORM),EMSCRIPTEN)
+    GAME_DATA_DIR ?= build/shareware
+    blood_game_orderonlydeps += $(GAME_DATA_DIR)/BLOOD.RFF
+
+$(GAME_DATA_DIR)/BLOOD.RFF:
+	python3 tools/fetch_shareware.py $(GAME_DATA_DIR)
+endif
+
 $(foreach i,$(games),$(foreach j,$(roles),$(eval $(call BUILDRULE,$i,$j))))
 
 
