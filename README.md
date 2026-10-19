@@ -1,15 +1,15 @@
-# NBlood-WASM: Blood (1997) in the Browser
+# NotBlood-WASM: Blood (1997) in the Browser
 
 A client-side WebAssembly port of Monolith Productions' legendary 1997 FPS **Blood**, bringing Caleb's dark, occult vengeance directly to modern web browsers with zero installation.
 
-This project ports [NotBlood](https://github.com/clipmove/NotBlood) to WebAssembly via Emscripten, leveraging WebGL for hardware-accelerated rendering, the Web Audio API for atmospheric sound and music, and IndexedDB for persistent local storage.
+This project ports **[NotBlood](https://github.com/clipmove/NotBlood)** (an enhanced fork of NBlood by clipmove) to WebAssembly via Emscripten, leveraging WebGL for hardware-accelerated rendering, the Web Audio API for atmospheric sound and music, and IndexedDB for persistent local storage.
 
 ---
 
 ## Table of Contents
 
 - [Overview](#overview)
-- [Background & Motivation](#background--motivation)
+- [Background & Upstream Engine (NotBlood)](#background--upstream-engine-notblood)
 - [Architecture & Technology Stack](#architecture--technology-stack)
   - [Core Engine](#core-engine)
   - [Build System & Toolchain](#build-system--toolchain)
@@ -33,17 +33,24 @@ This project ports [NotBlood](https://github.com/clipmove/NotBlood) to WebAssemb
 
 ## Overview
 
-_Blood_ (1997), built on Ken Silverman's Build Engine, is renowned for its intense combat, detailed voxel and sprite art, intricate level mechanics, and macabre atmosphere. While ports like [EDuke32-WASM](https://github.com/DigitalCyberSoft/eduke32-wasm) have successfully brought _Duke Nukem 3D_ to browser environments, _Blood_ has historically relied either on DOSBox web emulation or native desktop source ports.
+*Blood* (1997), built on Ken Silverman's Build Engine, is renowned for its intense combat, detailed voxel and sprite art, intricate level mechanics, and macabre atmosphere. While ports like [EDuke32-WASM](https://github.com/DigitalCyberSoft/eduke32-wasm) have successfully brought *Duke Nukem 3D* to browser environments, *Blood* has historically relied either on DOSBox web emulation or native desktop source ports.
 
-**NBlood-WASM** provides a true native source port running compiled C/C++ code inside WebAssembly at 60+ FPS, offering crisp rendering, low input latency, responsive mouse look, and seamless asset persistence without needing full DOS machine emulation.
+**NotBlood-WASM** provides a true native source port running compiled C/C++ code inside WebAssembly at 60+ FPS, offering crisp rendering, low input latency, responsive mouse look, and seamless asset persistence without needing full DOS machine emulation.
 
 ---
 
-## Background & Motivation
+## Background & Upstream Engine (NotBlood)
 
-Unlike _Duke Nukem 3D_ whose source code was released early on, _Blood_'s original source code was never officially released by Monolith / Atari. The community reconstructed the engine through [NBlood](https://github.com/nukeykt/NBlood), created by Alexander Makarov (NukeyKT), which provides a byte-accurate reverse engineering of the original DOS executable integrated into the EDuke32 Build engine framework.
+Unlike *Duke Nukem 3D* whose source code was released early on, *Blood*'s original source code was never officially released by Monolith / Atari. The community reconstructed the engine through [NBlood](https://github.com/nukeykt/NBlood) (by Alexander Makarov / NukeyKT), a byte-accurate reverse engineering of the DOS executable built atop the EDuke32 Build engine framework.
 
-Because NBlood shares substantial architectural heritage and build patterns with EDuke32, the techniques pioneered by [DigitalCyberSoft/eduke32-wasm](https://github.com/DigitalCyberSoft/eduke32-wasm) serve as a direct foundation for compiling NBlood to WebAssembly.
+This project specifically targets **[NotBlood](https://github.com/clipmove/NotBlood)** as its upstream base. NotBlood builds upon NBlood while introducing essential modern quality-of-life improvements, gameplay refinements, and fixes:
+- **Autosaving**: Automatic saves at level start and when collecting keycards (ideal for browser sessions where tab closures may occur).
+- **Positional Audio**: Room-over-room positional audio calculations for enhanced immersion.
+- **Weapon & Movement QoL**: Auto-switching from TNT/spray cans when entering water, weapon selection bar, auto-crouch options, and BloodGDX-style difficulty settings.
+- **Physics & Collision Fixes**: Raymarching collision testing for player projectiles, fixes for missiles colliding with water edges, and corrected sector dragging for debris/casings.
+- **Mod & Demo Support**: Retains full compatibility with NBlood user maps and DOS-compatible demo recording.
+
+Because NotBlood inherits the EDuke32/NBlood build architecture (`GNUmakefile` / `Common.mak`), the WebAssembly compilation patterns established by [DigitalCyberSoft/eduke32-wasm](https://github.com/DigitalCyberSoft/eduke32-wasm) provide a clear roadmap for the port.
 
 ---
 
@@ -67,32 +74,32 @@ graph TD
         end
 
         subgraph CoreWasm ["WebAssembly Engine Core"]
-            NBloodCore["NBlood C Source"]
+            NotBloodCore["NotBlood C/C++ Engine (clipmove/NotBlood)"]
             BuildEngine["Build Engine Core (Polymost / Software)"]
             GameLogic["Blood Game Logic (Caleb, Enemies, Traps)"]
             ResourceLoader["RFF / ART / MAP / Sound Handlers"]
+            QoLEnhancements["NotBlood Features: Autosaves, Collision Fixes"]
         end
     end
 
     HTML5 <--> SDL2_Video
-    InputHandler --> NBloodCore
+    InputHandler --> NotBloodCore
     AssetPicker --> VFS
     VFS <--> IDBFS
-    SDL2_Audio <--> NBloodCore
-    Asyncify <--> NBloodCore
-    NBloodCore --> BuildEngine
-    NBloodCore --> GameLogic
-    NBloodCore --> ResourceLoader
+    SDL2_Audio <--> NotBloodCore
+    Asyncify <--> NotBloodCore
+    NotBloodCore --> BuildEngine
+    NotBloodCore --> GameLogic
+    NotBloodCore --> ResourceLoader
+    NotBloodCore --> QoLEnhancements
 ```
 
 ### Core Engine
-
-- **Upstream**: [nukeykt/NBlood](https://github.com/nukeykt/NBlood)
+- **Upstream Repository**: [clipmove/NotBlood](https://github.com/clipmove/NotBlood)
 - **Language**: C / C++
 - **Dependencies**: SDL2, Vorbis / Ogg, Zlib.
 
 ### Build System & Toolchain
-
 - **Compiler**: [Emscripten](https://emscripten.org/) (`emcc` / `em++`) targeting WebAssembly (`wasm32`).
 - **Flags & Options**:
   - `-s USE_SDL=2` for windowing, video context, input events, and audio callbacks.
@@ -100,7 +107,6 @@ graph TD
   - `-s ALLOW_MEMORY_GROWTH=1` (starting with an initial memory pool of 128 MB, expandable to 512 MB).
 
 ### Video & Rendering
-
 - **Backend**: SDL2 video initialized over an HTML5 `<canvas>` element via WebGL 1.0 or 2.0 context.
 - **Render Modes**:
   - Classic 8-bit software rendering (blitted to WebGL texture) for authentic retro palette effects.
@@ -108,36 +114,31 @@ graph TD
 - **Aspect Ratio**: Correct 4:3 pillarboxed display with optional widescreen scaling.
 
 ### Audio Subsystem
-
 - **Sound Effects**: 8-bit / 16-bit digital audio loaded from `SOUNDS.RFF` streamed through SDL2 audio into the browser's `AudioContext`.
 - **Music**:
   - CD Audio tracks (ambient score by Daniel Bernstein and Guy Whitmore) supported via OGG / Vorbis files streamed directly.
   - MIDI playback supported via bundled soundfonts (SoundFont2 / Timidity engine or Web Audio synthesizer).
 
 ### Main Loop Execution Model
-
-1. **Phase 1 (Proof-of-Concept)**: Utilize Emscripten **`ASYNCIFY`** (`-s ASYNCIFY=1`). This allows the existing synchronous `while (gameRunning) { ... }` game loop in NBlood to yield execution to the browser's event loop with minimal intrusive code refactoring.
+1. **Phase 1 (Proof-of-Concept)**: Utilize Emscripten **`ASYNCIFY`** (`-s ASYNCIFY=1`). This allows the existing synchronous `while (gameRunning) { ... }` game loop in NotBlood to yield execution to the browser's event loop with minimal intrusive code refactoring.
 2. **Phase 2 & 3 (Performance Optimization)**: Refactor the primary game loop into a non-blocking callback registered via `emscripten_set_main_loop_arg()` synchronized with the browser's `requestAnimationFrame()`. This eliminates the memory and call-stack overhead of ASYNCIFY.
 
 ### Filesystem & Storage
-
 - **In-Memory (MEMFS)**: Fast virtual memory filesystem containing active game resources during play.
-- **Persistent Storage (`IDBFS`)**: Emscripten's IndexedDB filesystem synchronizes local savegames (`*.SAV`), custom configuration (`BLOOD.CFG`), and user-uploaded retail files between browser sessions across reloads.
+- **Persistent Storage (`IDBFS`)**: Emscripten's IndexedDB filesystem synchronizes local savegames (`*.SAV`), NotBlood's automatic saves, custom configuration (`NOTBLOOD.CFG` / `BLOOD.CFG`), and user-uploaded retail files between browser sessions across reloads.
 
 ---
 
 ## Game Asset Strategy & Legal Compliance
 
-To ensure compliance with intellectual property laws while maximizing ease of use, NBlood-WASM employs a **dual-asset delivery model**:
+To ensure compliance with intellectual property laws while maximizing ease of use, NotBlood-WASM employs a **dual-asset delivery model**:
 
 ### Bundled Shareware (Episode 1)
-
 - The initial release includes Monolith's original, freely distributable **Blood Shareware Episode 1 ("They Shall Not Pass")** (files `BLOOD0.DAT`, `BLOOD.INI`, `SOUNDS.RFF`, `TILES000.ART`, etc.).
 - Users can click and play immediately in their browser without downloading, extracting, or configuring any files.
 
 ### Client-Side Retail Asset Loader
-
-- Players who own the full game (_One Unit: Whole Blood_, GOG, or Steam releases) can load their retail assets (`BLOOD.RFF`, `GUI.RFF`, CD audio tracks, _Cryptic Passage_ / _Plasma Pak_ expansions).
+- Players who own the full game (*One Unit: Whole Blood*, GOG, or Steam releases) can load their retail assets (`BLOOD.RFF`, `GUI.RFF`, CD audio tracks, *Cryptic Passage* / *Plasma Pak* expansions).
 - Assets are selected via an intuitive HTML5 drag-and-drop zone or file picker.
 - Files are parsed and written directly into the browser's local `IDBFS` (IndexedDB). **No game files are ever uploaded to a remote server.**
 - Once saved in IndexedDB, retail content persists permanently on the client machine.
@@ -159,31 +160,27 @@ To ensure compliance with intellectual property laws while maximizing ease of us
 ## Roadmap & Phased Milestones
 
 ### Phase 1: Proof-of-Concept (PoC)
-
-- [ ] Set up Emscripten build configuration for the NBlood codebase.
+- [ ] Set up Emscripten build configuration for the [NotBlood](https://github.com/clipmove/NotBlood) codebase.
 - [ ] Resolve SDL2, Zlib, and Ogg/Vorbis dependencies under Emscripten.
-- [ ] Integrate Emscripten `ASYNCIFY` into NBlood's main execution loop.
+- [ ] Integrate Emscripten `ASYNCIFY` into NotBlood's main execution loop.
 - [ ] Compile a minimal WASM binary capable of mounting bundled Shareware Episode 1 assets.
 - [ ] Verify playable rendering, keyboard movement, and map progression on **E1M1: Cradle to the Grave**.
 
 ### Phase 2: Minimum Viable Product (MVP)
-
 - [ ] Integrate Pointer Lock API for smooth mouselook and mouse firing.
 - [ ] Implement full digital sound effects playback via SDL2 audio / Web Audio.
 - [ ] Integrate CD audio music playback (OGG track streaming).
-- [ ] Connect `IDBFS` to persist user settings (`BLOOD.CFG`) and savegame slots across page reloads.
+- [ ] Connect `IDBFS` to persist user settings and NotBlood's autosaves across page reloads.
 - [ ] Build a clean, responsive web wrapper with fullscreen support and pause handling.
 
 ### Phase 3: Retail Asset Support & Optimization
-
-- [ ] Create a client-side Asset Manager UI supporting drag-and-drop ingestion of retail _One Unit: Whole Blood_ and expansions.
-- [ ] Implement episode selector supporting Episodes 2 through 6 and _Cryptic Passage_.
+- [ ] Create a client-side Asset Manager UI supporting drag-and-drop ingestion of retail *One Unit: Whole Blood* and expansions.
+- [ ] Implement episode selector supporting Episodes 2 through 6 and *Cryptic Passage*.
 - [ ] Refactor the main loop from `ASYNCIFY` to `emscripten_set_main_loop()` for higher framerates and lower memory overhead.
 - [ ] Optimize WebGL texture uploads and palette transitions.
 
 ### Phase 4: Extended Features & Multiplayer
-
-- [ ] Implement browser-based **Bloodbath (Multiplayer)** using WebRTC data channels or WebSocket relay servers.
+- [ ] Implement browser-based **Bloodbath (Multiplayer)** using NotBlood's enhanced multiplayer logic over WebRTC data channels or WebSocket relay servers.
 - [ ] Add touch controls and virtual joysticks for mobile and tablet browsers.
 - [ ] Add Gamepad API support for standard game controllers.
 
@@ -191,19 +188,20 @@ To ensure compliance with intellectual property laws while maximizing ease of us
 
 ## Technical Challenges & Mitigations
 
-| Challenge                              | Risk                                                                             | Proposed Mitigation                                                                                                                     |
-| :------------------------------------- | :------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------- |
-| **Blocking Game Loop**                 | Browser tabs freeze when C code executes an infinite `while` loop.               | Use Emscripten `ASYNCIFY` in Phase 1 for fast prototyping; refactor to `requestAnimationFrame` ticks in Phase 3.                        |
-| **IndexedDB Asynchrony**               | POSIX file I/O in C expects synchronous reads, but IndexedDB is asynchronous.    | Preload essential game files from IndexedDB to in-memory `MEMFS` at startup; flush saves back to `IDBFS` asynchronously on save events. |
-| **Audio Latency & Web Audio Policies** | Browsers block audio playback until user interaction.                            | Suspend audio initialization until the user clicks the "Start Game" canvas banner; use small SDL audio buffer sizes (512–1024 samples). |
-| **Pointer Lock Escape**                | Pressing `Escape` exits pointer lock but opens the in-game menu.                 | Detect pointer lock release and trigger the in-game menu; click-to-resume re-engages lock smoothly.                                     |
-| **Memory Consumption**                 | Unpacking large retail ART and sound files could exceed initial heap allocation. | Configure dynamic memory growth (`-s ALLOW_MEMORY_GROWTH=1`) and optimize asset streaming from MEMFS.                                   |
+| Challenge | Risk | Proposed Mitigation |
+| :--- | :--- | :--- |
+| **Blocking Game Loop** | Browser tabs freeze when C code executes an infinite `while` loop. | Use Emscripten `ASYNCIFY` in Phase 1 for fast prototyping; refactor to `requestAnimationFrame` ticks in Phase 3. |
+| **IndexedDB Asynchrony** | POSIX file I/O in C expects synchronous reads, but IndexedDB is asynchronous. | Preload essential game files from IndexedDB to in-memory `MEMFS` at startup; flush saves back to `IDBFS` asynchronously on save events (leveraging NotBlood's autosave hooks). |
+| **Audio Latency & Web Audio Policies** | Browsers block audio playback until user interaction. | Suspend audio initialization until the user clicks the "Start Game" canvas banner; use small SDL audio buffer sizes (512–1024 samples). |
+| **Pointer Lock Escape** | Pressing `Escape` exits pointer lock but opens the in-game menu. | Detect pointer lock release and trigger the in-game menu; click-to-resume re-engages lock smoothly. |
+| **Memory Consumption** | Unpacking large retail ART and sound files could exceed initial heap allocation. | Configure dynamic memory growth (`-s ALLOW_MEMORY_GROWTH=1`) and optimize asset streaming from MEMFS. |
 
 ---
 
 ## References & Prior Art
 
-- [nukeykt/NBlood](https://github.com/nukeykt/NBlood) — Accurate C source port of Blood by Alexander Makarov.
+- [clipmove/NotBlood](https://github.com/clipmove/NotBlood) — Upstream enhanced source port of Blood with QoL improvements, fixes, and mutators.
+- [nukeykt/NBlood](https://github.com/nukeykt/NBlood) — Base reverse-engineered C source port of Blood by Alexander Makarov.
 - [DigitalCyberSoft/eduke32-wasm](https://github.com/DigitalCyberSoft/eduke32-wasm) — Reference WebAssembly port of EDuke32.
 - [EDuke32 Project Family](https://wiki.eduke32.com/wiki/EDuke32_Project_Family) — Documentation of the Build engine source port lineage.
 - [Emscripten Documentation](https://emscripten.org/docs/) — Guide to porting C/C++ and SDL2 applications to WebAssembly.
