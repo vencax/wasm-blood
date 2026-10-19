@@ -27,6 +27,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "vfs.h"
 #include "fx_man.h"
 #include "common.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "common_game.h"
 #include "gamedefs.h"
 
@@ -2494,6 +2497,10 @@ RESTART:
         //}
         if (gStartNewGame)
             StartLevel(&gGameOptions);
+#ifdef __EMSCRIPTEN__
+        if (!bDraw)
+            emscripten_sleep(0);
+#endif
     }
     ready2send = 0;
     if (gDemo.bRecording)

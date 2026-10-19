@@ -434,7 +434,11 @@ void CONFIG_SetDefaults(void)
     gSetup.forcesetup       = 1;
     gSetup.noautoload       = 1;
     gSetup.quickstart       = 0;
+#ifdef __EMSCRIPTEN__
+    gSetup.fullscreen       = 0;
+#else
     gSetup.fullscreen       = 1;
+#endif
     gSetup.usemouse         = 1;
     gSetup.firstlaunch      = 1;
     Bstrcpy(gSetup.lastini, BloodIniFile);

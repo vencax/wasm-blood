@@ -103,10 +103,30 @@
       text-align: center;
       line-height: 1.5;
     }
+    #fs-btn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: rgba(30, 30, 30, 0.7);
+      color: #ccc;
+      border: 1px solid #555;
+      border-radius: 4px;
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      z-index: 20;
+      transition: background 0.2s, color 0.2s;
+    }
+    #fs-btn:hover {
+      background: rgba(80, 20, 20, 0.9);
+      color: #fff;
+      border-color: #ff4d4d;
+    }
   </style>
 </head>
 <body>
   <div id="game-container">
+    <button id="fs-btn" onclick="toggleFullscreen()" title="Toggle Fullscreen">Fullscreen</button>
     <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
     <div id="overlay">
       <h1>NotBlood</h1>
@@ -143,6 +163,17 @@
       canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
       if (canvas.requestPointerLock) {
         canvas.requestPointerLock();
+      }
+    }
+
+    function toggleFullscreen() {
+      var container = document.getElementById('game-container');
+      if (!document.fullscreenElement) {
+        if (container.requestFullscreen) container.requestFullscreen();
+        else if (container.webkitRequestFullscreen) container.webkitRequestFullscreen();
+      } else {
+        if (document.exitFullscreen) document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
       }
     }
 

@@ -1769,6 +1769,9 @@ int setvideomode_sdlcommonpost(int32_t x, int32_t y, int32_t c, int32_t fs, int3
         }
     }
 
+    if (refreshfreq <= 0)
+        refreshfreq = 59.0;
+
     static double lastrefreshfreq;
 
     if (refreshfreq != lastrefreshfreq)

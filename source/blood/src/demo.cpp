@@ -24,6 +24,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include <string.h>
 #include "common.h"
 #include "common_game.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include "keyboard.h"
 #include "control.h"
 #include "osd.h"
@@ -750,6 +753,9 @@ _DEMOPLAYBACK:
             FireProcess();
             ClearBitString(gotpic, 2342);
         }
+#ifdef __EMSCRIPTEN__
+        emscripten_sleep(0);
+#endif
     }
     Close();
 }

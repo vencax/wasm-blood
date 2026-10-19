@@ -908,6 +908,9 @@ int engineFPSLimit(bool const throttle)
 
     uint64_t frameTicks = timerGetNanoTicks();
 
+    if (g_frameDelay == 0)
+        return true;
+
     if (frameTicks - lastFrameTicks >= g_frameDelay)
     {
         do
