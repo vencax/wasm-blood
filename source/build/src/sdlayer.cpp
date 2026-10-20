@@ -19,7 +19,13 @@
 #include "sdl_inc.h"
 #include "softsurface.h"
 
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+# include "imgui.h"
+# include "imgui_impl_sdl3.h"
+#ifdef USE_OPENGL
+# include "imgui_impl_opengl3.h"
+#endif
+#elif SDL_MAJOR_VERSION >= 2
 # include "imgui.h"
 # include "imgui_impl_sdl2.h"
 #ifdef USE_OPENGL
@@ -56,7 +62,9 @@
 #define MICROPROFILE_IMPL
 #include "microprofile.h"
 
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+static int linked;
+#elif SDL_MAJOR_VERSION >= 2
 static SDL_version linked;
 #else
 #define SDL_JoystickNameForIndex(x) SDL_JoystickName(x)
@@ -106,7 +114,7 @@ char modechange=1;
 char offscreenrendering=0;
 char videomodereset = 0;
 int32_t nofog=0;
-#ifndef EDUKE32_GLES
+#if !defined EDUKE32_GLES && SDL_MAJOR_VERSION < 3
 static uint16_t sysgamma[3][256];
 #endif
 #ifdef USE_OPENGL
@@ -132,7 +140,17 @@ bool g_ImGuiCaptureInput = true;
 #endif
 uint8_t g_ImGuiCapturedDevices;
 #ifdef _WIN32
-# if SDL_MAJOR_VERSION >= 2
+# if SDL_MAJOR_VERSION >= 3
+//
+// win_gethwnd() -- gets the window handle
+//
+HWND win_gethwnd(void)
+{
+    if (!sdl_window)
+        return 0;
+    return (HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(sdl_window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+}
+# elif SDL_MAJOR_VERSION >= 2
 //
 // win_gethwnd() -- gets the window handle
 //
@@ -616,6 +634,25 @@ int32_t videoSetVsync(int32_t newSync)
 #ifdef USE_OPENGL
     if (sdl_context)
     {
+#if SDL_MAJOR_VERSION >= 3
+        bool ok = SDL_GL_SetSwapInterval(sdlayer_getswapinterval(newSync));
+
+        if (!ok)
+        {
+            if (newSync == -1)
+            {
+                LOG_F(WARNING, "Video driver rejected SwapInterval %d, unable to configure adaptive VSync!", sdlayer_getswapinterval(newSync));
+                newSync = 1;
+                ok = SDL_GL_SetSwapInterval(sdlayer_getswapinterval(newSync));
+            }
+
+            if (!ok)
+            {
+                LOG_F(WARNING, "Video driver rejected SwapInterval %d, unable to configure VSync!", sdlayer_getswapinterval(newSync));
+                newSync = 0;
+            }
+        }
+#else
         int result = SDL_GL_SetSwapInterval(sdlayer_getswapinterval(newSync));
 
         if (result == -1)
@@ -633,6 +670,7 @@ int32_t videoSetVsync(int32_t newSync)
                 newSync = 0;
             }
         }
+#endif
 
         vsync_renderlayer = sdlayer_checkvsync(newSync);
     }
@@ -652,7 +690,26 @@ int32_t videoSetVsync(int32_t newSync)
 #endif
 
 int32_t sdlayer_checkversion(void);
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+int32_t sdlayer_checkversion(void)
+{
+    linked = SDL_GetVersion();
+    int major = SDL_VERSIONNUM_MAJOR(linked);
+    int minor = SDL_VERSIONNUM_MINOR(linked);
+    int patch = SDL_VERSIONNUM_MICRO(linked);
+
+    char const *rev = SDL_GetRevision();
+    LOG_F(INFO, "Initializing SDL %d.%d.%d (%s)", major, minor, patch, rev ? rev : "");
+
+    if (linked < SDL3_REQUIREDVERSION)
+    {
+        LOG_F(ERROR, "You need SDL %d.%d.%d or newer to run %s.", SDL3_MIN_X, SDL3_MIN_Y, SDL3_MIN_Z, apptitle);
+        return -1;
+    }
+
+    return 0;
+}
+#elif SDL_MAJOR_VERSION >= 2
 int32_t sdlayer_checkversion(void)
 {
     SDL_version compiled;
@@ -690,6 +747,9 @@ int32_t sdlayer_checkversion(void)
 
     return 0;
 }
+#endif
+
+#if SDL_MAJOR_VERSION >= 2
 
 //
 // initsystem() -- init SDL systems
@@ -709,7 +769,11 @@ int32_t initsystem(void)
     int32_t err = 0;
 
     if (SDL_WasInit(SDL_INIT_VIDEO) != SDL_INIT_VIDEO)
+#if SDL_MAJOR_VERSION >= 3
+        err = !SDL_InitSubSystem(SDL_INIT_VIDEO);
+#else
         err = SDL_InitSubSystem(SDL_INIT_VIDEO);
+#endif
 
     if (err)
     {
@@ -723,7 +787,9 @@ int32_t initsystem(void)
 #endif
     }
 
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH);
+#elif SDL_MAJOR_VERSION >= 2
     SDL_StopTextInput();
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH);
 #endif
@@ -736,7 +802,11 @@ int32_t initsystem(void)
     if (!novideo)
     {
 #ifdef USE_OPENGL
+#if SDL_MAJOR_VERSION >= 3
+        if (!SDL_GL_LoadLibrary(nullptr))
+#else
         if (SDL_GL_LoadLibrary(0))
+#endif
         {
             LOG_F(ERROR, "Failed loading OpenGL driver: %s; all OpenGL modes are unavailable.", SDL_GetError());
             nogl = 1;
@@ -750,7 +820,14 @@ int32_t initsystem(void)
             LOG_F(INFO, "Using '%s' video driver.", drvname);
 #endif
         wm_setapptitle(apptitle);
+#if SDL_MAJOR_VERSION >= 3
+        int count = 0;
+        SDL_DisplayID *displays = SDL_GetDisplays(&count);
+        SDL_free(displays);
+        g_numdisplays = count;
+#else
         g_numdisplays = SDL_GetNumVideoDisplays();
+#endif
     }
 
     return 0;
@@ -772,7 +849,11 @@ void uninitsystem(void)
 
     if (appicon)
     {
+#if SDL_MAJOR_VERSION >= 3
+        SDL_DestroySurface(appicon);
+#else
         SDL_FreeSurface(appicon);
+#endif
         appicon = NULL;
     }
 
@@ -828,7 +909,57 @@ int debugprintf(const char *f, ...)
 
 // static int32_t joyblast=0;
 static SDL_Joystick *joydev = NULL;
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+static SDL_Gamepad *gamepad = NULL;
+static bool gameControllerDBLoaded;
+
+static void LoadSDLControllerDB()
+{
+    if (gameControllerDBLoaded)
+        return;
+
+    buildvfs_kfd fh = kopen4load("gamecontrollerdb.txt", 0);
+    if (fh == buildvfs_kfd_invalid)
+        return;
+
+    int const flen = kfilelength(fh);
+    if (flen <= 0)
+    {
+        kclose(fh);
+        return;
+    }
+
+    char * dbuf = (char *)Xaligned_alloc(16, flen + 1);
+    if (!dbuf)
+    {
+        kclose(fh);
+        return;
+    }
+
+    if (kread_and_test(fh, dbuf, flen))
+    {
+        Xaligned_free(dbuf);
+        kclose(fh);
+        return;
+    }
+
+    dbuf[flen] = '\0';
+    kclose(fh);
+
+    int i = SDL_AddGamepadMappingsFromIO(SDL_IOFromConstMem(dbuf, flen), true);
+    if (i == -1)
+    {
+        LOG_F(ERROR, "Failed loading game controller database: %s.", SDL_GetError());
+        Xaligned_free(dbuf);
+        return;
+    }
+    else
+        VLOG_F(LOG_INPUT, "Loaded game controller database.");
+
+    Xaligned_free(dbuf);
+    gameControllerDBLoaded = true;
+}
+#elif SDL_MAJOR_VERSION >= 2
 static SDL_GameController *controller = NULL;
 static bool gameControllerDBLoaded;
 
@@ -887,13 +1018,21 @@ error:
 }
 #endif
 
+#if SDL_MAJOR_VERSION < 3
 static int numjoysticks;
+#endif
 
 void joyScanDevices()
 {
     inputdevices &= ~DEV_JOYSTICK;
 
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    if (gamepad)
+    {
+        SDL_CloseGamepad(gamepad);
+        gamepad = nullptr;
+    }
+#elif SDL_MAJOR_VERSION >= 2
     if (controller)
     {
         SDL_GameControllerClose(controller);
@@ -902,18 +1041,59 @@ void joyScanDevices()
 #endif
     if (joydev)
     {
+#if SDL_MAJOR_VERSION >= 3
+        SDL_CloseJoystick(joydev);
+#else
         SDL_JoystickClose(joydev);
+#endif
         joydev = nullptr;
     }
 
+#if SDL_MAJOR_VERSION >= 3
+    int num_gamepads = 0;
+    SDL_JoystickID *gamepad_ids = SDL_GetGamepads(&num_gamepads);
+    if (gamepad_ids && num_gamepads > 0)
+    {
+        VLOG_F(LOG_INPUT, "Game controllers found: %d", num_gamepads);
+        for (int i = 0; i < num_gamepads; i++)
+        {
+            if ((gamepad = SDL_OpenGamepad(gamepad_ids[i])))
+            {
+                const char *gpName = SDL_GetGamepadName(gamepad);
+                VLOG_F(LOG_INPUT, "Using gamepad: %s.", gpName ? gpName : "Gamepad");
+
+                joystick.flags        = 0;
+                joystick.numBalls     = 0;
+                joystick.numHats      = 0;
+                joystick.numAxes      = SDL_GAMEPAD_AXIS_COUNT;
+                joystick.numButtons   = SDL_GAMEPAD_BUTTON_COUNT;
+                joystick.validButtons = UINT32_MAX;
+                joystick.isGameController = 1;
+
+                if (gameControllerDBLoaded == false)
+                    LoadSDLControllerDB();
+
+                Xfree(joystick.pAxis);
+                joystick.pAxis = (int32_t *)Xcalloc(joystick.numAxes, sizeof(int32_t));
+                DO_FREE_AND_NULL(joystick.pHat);
+
+                inputdevices |= DEV_JOYSTICK;
+                joystick.hasRumble = 1;
+
+                SDL_free(gamepad_ids);
+                return;
+            }
+        }
+        SDL_free(gamepad_ids);
+    }
+    VLOG_F(LOG_INPUT, "No game controllers found.");
+#else
     numjoysticks = SDL_NumJoysticks();
 
     if (numjoysticks < 1)
         VLOG_F(LOG_INPUT, "No game controllers found.");
     else
     {
-        VLOG_F(LOG_INPUT, "Game controllers:");
-
         char name[128];
 
         for (int i = 0; i < numjoysticks; i++)
@@ -1055,6 +1235,7 @@ void joyScanDevices()
 
         VLOG_F(LOG_INPUT, "No controllers are usable.");
     }
+#endif
 }
 
 //
@@ -1093,7 +1274,11 @@ int32_t initinput(void(*hotplugCallback)(void) /*= nullptr*/)
     SDL_EnableUNICODE(1);  // let's hope this doesn't hit us too hard
 #endif
 
+#if SDL_MAJOR_VERSION >= 3
+    for (i = SDL_SCANCODE_COUNT - 1; i >= 0; i--)
+#else
     for (i = SDL_NUM_SCANCODES - 1; i >= 0; i--)
+#endif
     {
         if (!keytranslation[i])
             continue;
@@ -1103,7 +1288,10 @@ int32_t initinput(void(*hotplugCallback)(void) /*= nullptr*/)
 
     if ((g_controllerSupportFlags & CONTROLLER_DISABLED) == 0)
     {
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+        if (SDL_InitSubSystem(SDL_INIT_GAMEPAD))
+            joyScanDevices();
+#elif SDL_MAJOR_VERSION >= 2
 # if defined SDL_HINT_DIRECTINPUT_ENABLED
         if (g_controllerSupportFlags & CONTROLLER_NO_DINPUT)
             SDL_SetHint(SDL_HINT_DIRECTINPUT_ENABLED, "0");
@@ -1113,10 +1301,11 @@ int32_t initinput(void(*hotplugCallback)(void) /*= nullptr*/)
             SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
 # endif
         if (!SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER))
+            joyScanDevices();
 #else
         if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK))
-#endif
             joyScanDevices();
+#endif
 
 #if SDL_VERSION_ATLEAST(2, 0, 9)
         if (EDUKE32_SDL_LINKED_PREREQ(linked, 2, 0, 9))
@@ -1144,7 +1333,13 @@ void uninitinput(void)
 {
     mouseUninit();
 
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    if (gamepad)
+    {
+        SDL_CloseGamepad(gamepad);
+        gamepad = nullptr;
+    }
+#elif SDL_MAJOR_VERSION >= 2
     if (controller)
     {
         SDL_GameControllerClose(controller);
@@ -1154,7 +1349,11 @@ void uninitinput(void)
 
     if (joydev)
     {
+#if SDL_MAJOR_VERSION >= 3
+        SDL_CloseJoystick(joydev);
+#else
         SDL_JoystickClose(joydev);
+#endif
         joydev = nullptr;
     }
 }
@@ -1170,7 +1369,23 @@ const char *joyGetName(int32_t what, int32_t num)
             if ((unsigned)num > (unsigned)joystick.numAxes)
                 return NULL;
 
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+            if (gamepad)
+            {
+                static char const * axisStrings[] =
+                {
+                    "Left Stick X-Axis",
+                    "Left Stick Y-Axis",
+                    "Right Stick X-Axis",
+                    "Right Stick Y-Axis",
+                    "Left Trigger",
+                    "Right Trigger",
+                    NULL
+                };
+
+                return num < ARRAY_SSIZE(axisStrings) - 1 ? axisStrings[num] : SDL_GetGamepadStringForAxis((SDL_GamepadAxis)num);
+            }
+#elif SDL_MAJOR_VERSION >= 2
             if (controller)
             {
                 static char const * axisStrings[] =
@@ -1195,7 +1410,38 @@ const char *joyGetName(int32_t what, int32_t num)
             if ((unsigned)num > (unsigned)joystick.numButtons)
                 return NULL;
 
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+            if (gamepad)
+            {
+                static char const * buttonStrings[] =
+                {
+                    "A",
+                    "B",
+                    "X",
+                    "Y",
+                    "Back",
+                    "Guide",
+                    "Start",
+                    "Left Stick",
+                    "Right Stick",
+                    "Left Shoulder",
+                    "Right Shoulder",
+                    "D-Pad Up",
+                    "D-Pad Down",
+                    "D-Pad Left",
+                    "D-Pad Right",
+                    "Misc",
+                    "Paddle 1",
+                    "Paddle 2",
+                    "Paddle 3",
+                    "Paddle 4",
+                    "Touchpad",
+                    NULL
+                };
+
+                return num < ARRAY_SSIZE(buttonStrings) - 1 ? buttonStrings[num] : SDL_GetGamepadStringForButton((SDL_GamepadButton)num);
+            }
+#elif SDL_MAJOR_VERSION >= 2
             if (controller)
             {
                 static char const * buttonStrings[] =
@@ -1283,8 +1529,16 @@ static inline char grabmouse_low(char a)
     /* FIXME: Maybe it's better to make sure that grabmouse_low
        is called only when a window is ready?                */
     if (sdl_window)
+    {
+#if SDL_MAJOR_VERSION >= 3
+        SDL_SetWindowMouseGrab(sdl_window, a ? true : false);
+        return SDL_SetWindowRelativeMouseMode(sdl_window, a ? true : false) ? 0 : -1;
+#else
         SDL_SetWindowGrab(sdl_window, a ? SDL_TRUE : SDL_FALSE);
-    return SDL_SetRelativeMouseMode(a ? SDL_TRUE : SDL_FALSE);
+        return SDL_SetRelativeMouseMode(a ? SDL_TRUE : SDL_FALSE);
+#endif
+    }
+    return 0;
 #else
     UNREFERENCED_PARAMETER(a);
     return 0;
@@ -1304,9 +1558,14 @@ void mouseGrabInput(bool grab)
     if (appactive && g_mouseEnabled)
     {
 #if !defined EDUKE32_TOUCH_DEVICES
+#if defined(__EMSCRIPTEN__)
+        grabmouse_low(grab);
+        g_mouseGrabbed = grab;
+#else
         if ((grab != g_mouseGrabbed) && !grabmouse_low(grab))
-#endif
             g_mouseGrabbed = grab;
+#endif
+#endif
     }
     else
         g_mouseGrabbed = grab;
@@ -1324,14 +1583,22 @@ void mouseLockToWindow(char a)
         g_mouseLockedToWindow = g_mouseGrabbed;
     }
 
-    int newstate = (osd && ((osd->flags & OSD_CAPTURE) || (g_ImGuiCapturedDevices & DEV_MOUSE))) ? SDL_ENABLE : SDL_DISABLE;
+    bool show = (osd && ((osd->flags & OSD_CAPTURE) || (g_ImGuiCapturedDevices & DEV_MOUSE)));
 
+#if SDL_MAJOR_VERSION >= 3
+    if (show)
+        SDL_ShowCursor();
+    else
+        SDL_HideCursor();
+#else
+    int newstate = show ? SDL_ENABLE : SDL_DISABLE;
     SDL_ShowCursor(newstate);
+#endif
 
 #if SDL_MAJOR_VERSION >= 2
     if (g_ImGui_IO)
     {
-        if (newstate)
+        if (show)
             g_ImGui_IO->ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
         else
             g_ImGui_IO->ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
@@ -1382,7 +1649,85 @@ static int sortmodes(const void *a_, const void *b_)
 
 static char modeschecked=0;
 
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+void videoGetModes(int display)
+{
+    int32_t i, maxx = 0, maxy = 0;
+    int numdisplays = 0;
+    SDL_DisplayID *displays = SDL_GetDisplays(&numdisplays);
+    if (!displays || numdisplays <= 0)
+        return;
+
+    if (display < 0 || display >= numdisplays)
+        display = (r_displayindex < numdisplays) ? r_displayindex : 0;
+
+    SDL_DisplayID displayID = displays[display];
+    SDL_free(displays);
+
+    if (modeschecked || novideo)
+        return;
+    else
+    {
+        const char *dispName = SDL_GetDisplayName(displayID);
+        VLOG_F(LOG_GFX, "Detecting video modes for display %d (%s)...", display, dispName ? dispName : "default");
+    }
+
+    validmodecnt = 0;
+
+    int nummodes = 0;
+    SDL_DisplayMode **modes = SDL_GetFullscreenDisplayModes(displayID, &nummodes);
+    if (modes)
+    {
+        for (i = 0; i < nummodes; i++)
+        {
+            const SDL_DisplayMode *m = modes[i];
+            if (!m) continue;
+            if (!SDL_CHECKMODE(m->w, m->h) ||
+                (maxrefreshfreq && (m->refresh_rate > maxrefreshfreq)))
+                continue;
+
+            SDL_ADDMODE(m->w, m->h, 8, 1);
+#ifdef USE_OPENGL
+            if (!nogl)
+                SDL_ADDMODE(m->w, m->h, 32, 1);
+#endif
+            if ((m->w > maxx) || (m->h > maxy))
+            {
+                maxx = m->w;
+                maxy = m->h;
+            }
+        }
+        SDL_free(modes);
+    }
+
+    SDL_CHECKFSMODES(maxx, maxy);
+
+    const SDL_DisplayMode *desktopmode = SDL_GetDesktopDisplayMode(displayID);
+    int desktopW = desktopmode ? desktopmode->w : 1920;
+    int desktopH = desktopmode ? desktopmode->h : 1080;
+
+    for (i = 0; g_defaultVideoModes[i].x; i++)
+    {
+        auto const &mode = g_defaultVideoModes[i];
+
+        if (mode.x > desktopW || mode.y > desktopH || !SDL_CHECKMODE(mode.x, mode.y))
+            continue;
+
+        SDL_ADDMODE(mode.x, mode.y, 8, 0);
+
+#ifdef USE_OPENGL
+        if (nogl)
+            continue;
+
+        SDL_ADDMODE(mode.x, mode.y, 32, 0);
+#endif
+    }
+
+    qsort((void *)validmode, validmodecnt, sizeof(struct validmode_t), &sortmodes);
+
+    modeschecked = 1;
+}
+#elif SDL_MAJOR_VERSION >= 2
 void videoGetModes(int display)
 {
     char *dummy = NULL;
@@ -1516,7 +1861,13 @@ int32_t videoCheckMode(int32_t *x, int32_t *y, int32_t c, int32_t fs, int32_t fo
 
 char const *videoGetDisplayName(int display)
 {
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    int count = 0;
+    SDL_DisplayID *displays = SDL_GetDisplays(&count);
+    if (displays && display < count)
+        return SDL_GetDisplayName(displays[display]);
+    return "Primary display";
+#elif SDL_MAJOR_VERSION >= 2
     return SDL_GetDisplayName(display);
 #else
     UNREFERENCED_PARAMETER(display);
@@ -1533,7 +1884,24 @@ static void destroy_window_resources()
     MicroProfileGpuShutdown();
 #endif
 
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    if (g_ImGui_IO)
+    {
+#ifdef USE_OPENGL
+        ImGui_ImplOpenGL3_Shutdown();
+#endif
+        ImGui_ImplSDL3_Shutdown();
+        ImGui::DestroyContext();
+        g_ImGui_IO = NULL;
+    }
+
+    if (sdl_context)
+        SDL_GL_DestroyContext(sdl_context);
+    sdl_context = NULL;
+    if (sdl_window)
+        SDL_DestroyWindow(sdl_window);
+    sdl_window = NULL;
+#elif SDL_MAJOR_VERSION >= 2
     if (g_ImGui_IO)
     {
 #ifdef USE_OPENGL
@@ -1558,7 +1926,14 @@ bool g_ImGuiFrameActive;
 void engineBeginImGuiFrame(void)
 {
     Bassert(g_ImGuiFrameActive == false);
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+#ifdef USE_OPENGL
+    ImGui_ImplOpenGL3_NewFrame();
+#endif
+    ImGui_ImplSDL3_NewFrame();
+    ImGui::NewFrame();
+    g_ImGuiFrameActive = true;
+#elif SDL_MAJOR_VERSION >= 2
 #ifdef USE_OPENGL
     ImGui_ImplOpenGL3_NewFrame();
 #endif
@@ -1572,7 +1947,10 @@ void engineEndImGuiInput(void)
 {
     keyFlushChars();
     keyFlushScans();
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    ImGui::GetIO().ClearInputKeys();
+    if (sdl_window) SDL_StopTextInput(sdl_window);
+#elif SDL_MAJOR_VERSION >= 2
     ImGui::GetIO().ClearInputKeys();
 //    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
     SDL_StopTextInput();
@@ -1583,7 +1961,9 @@ void engineBeginImGuiInput(void)
 {
     keyFlushChars();
     keyFlushScans();
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    if (sdl_window) SDL_StartTextInput(sdl_window);
+#elif SDL_MAJOR_VERSION >= 2
     SDL_StartTextInput();
 //    ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
 #endif
@@ -1591,7 +1971,21 @@ void engineBeginImGuiInput(void)
 
 void engineSetupImGui(void)
 {
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    g_ImGui_IO = &ImGui::GetIO();
+    g_ImGui_IO->IniFilename = nullptr;
+    g_ImGui_IO->ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    g_ImGui_IO->ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+
+#ifdef USE_OPENGL
+    ImGui_ImplSDL3_InitForOpenGL(sdl_window, sdl_context);
+    ImGui_ImplOpenGL3_Init();
+#endif
+
+    g_ImGui_IO->Fonts->AddFontDefault();
+#elif SDL_MAJOR_VERSION >= 2
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     g_ImGui_IO = &ImGui::GetIO();
@@ -1709,7 +2103,9 @@ int setvideomode_sdlcommonpost(int32_t x, int32_t y, int32_t c, int32_t fs, int3
     {
         if (nogl)
         {
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+            gammabrightness = 0;
+#elif SDL_MAJOR_VERSION >= 2
             if (SDL_GetWindowGammaRamp(sdl_window, sysgamma[0], sysgamma[1], sysgamma[2]) == 0)
 #else
             if (SDL_GetGammaRamp(sysgamma[0], sysgamma[1], sysgamma[2]) >= 0)
@@ -1724,7 +2120,62 @@ int setvideomode_sdlcommonpost(int32_t x, int32_t y, int32_t c, int32_t fs, int3
     }
 #endif
 
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    int numdisplays = 0;
+    SDL_DisplayID *displays = SDL_GetDisplays(&numdisplays);
+    SDL_DisplayID const displayindex = SDL_GetDisplayForWindow(sdl_window);
+    SDL_DisplayID const newdisplayID = (displays && r_displayindex < numdisplays) ? displays[r_displayindex] : displayindex;
+
+    const SDL_DisplayMode *desktopmode = SDL_GetDesktopDisplayMode(newdisplayID ? newdisplayID : (displays ? displays[0] : 0));
+    SDL_free(displays);
+    int desktopW = desktopmode ? desktopmode->w : 1920;
+    int desktopH = desktopmode ? desktopmode->h : 1080;
+
+    if (displayindex != newdisplayID || g_windowPos.x + x < 0 || g_windowPos.y + y < 0 || g_windowPos.x > desktopW || g_windowPos.y > desktopH)
+        g_windowPosValid = false;
+
+    refreshfreq = desktopmode ? (double)desktopmode->refresh_rate : 59.0;
+    if (refreshfreq <= 0) refreshfreq = 59.0;
+
+    SDL_SetWindowSize(sdl_window, x, y);
+#ifdef USE_OPENGL
+    if (c == 8 && nogl)
+#endif
+    {
+        sdl_surface = SDL_GetWindowSurface(sdl_window);
+    }
+
+#if !defined(__EMSCRIPTEN__)
+    int const matchedResolution = (desktopW == x && desktopH == y);
+    int const borderless = (r_borderless == 1 || (r_borderless == 2 && matchedResolution)) ? SDL_WINDOW_BORDERLESS : 0;
+
+    if (fs)
+    {
+        if (!SDL_SetWindowFullscreen(sdl_window, true))
+        {
+            LOG_F(ERROR, "Unable to set window fullscreen: %s.", SDL_GetError());
+            return -1;
+        }
+    }
+    else
+    {
+        if (!SDL_SetWindowFullscreen(sdl_window, false))
+        {
+            LOG_F(ERROR, "Unable to set windowed mode: %s.", SDL_GetError());
+            return -1;
+        }
+        else
+        {
+            SDL_SetWindowBordered(sdl_window, borderless ? false : true);
+            if (g_windowPosValid)
+                SDL_SetWindowPosition(sdl_window, g_windowPos.x, g_windowPos.y);
+        }
+    }
+#endif
+
+    g_displayindex = (int32_t)newdisplayID;
+    SDL_FlushEvents(SDL_EVENT_WINDOW_FIRST, SDL_EVENT_WINDOW_LAST);
+#elif SDL_MAJOR_VERSION >= 2
     int const displayindex = SDL_GetWindowDisplayIndex(sdl_window);
     int const newdisplayindex = r_displayindex < SDL_GetNumVideoDisplays() ? r_displayindex : displayindex;
 
@@ -1814,15 +2265,142 @@ int setvideomode_sdlcommonpost(int32_t x, int32_t y, int32_t c, int32_t fs, int3
     if (regrab)
         mouseGrabInput(g_mouseLockedToWindow);
 
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION == 2
     g_displayindex = newdisplayindex;
 #endif
 
     return 0;
 }
 
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
 int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+{
+    int32_t regrab = 0, ret;
+
+    ret = setvideomode_sdlcommon(&x, &y, c, fs, &regrab);
+
+    if (ret != 1)
+    {
+        if (ret == 0)
+        {
+            if (setvideomode_sdlcommonpost(x, y, c, fs, regrab))
+                return -1;
+        }
+        return ret;
+    }
+
+    VLOG_F(LOG_GFX, "Setting video mode %dx%d (%d-bpp %s).", x, y, c, ((fs & 1) ? "fullscreen" : "windowed"));
+
+    if (sdl_window)
+        return setvideomode_sdlcommonpost(x, y, c, fs, regrab);
+
+    int numdisplays = 0;
+    SDL_DisplayID *displays = SDL_GetDisplays(&numdisplays);
+    SDL_DisplayID const displayID = (displays && r_displayindex < numdisplays) ? displays[r_displayindex] : (displays ? displays[0] : 0);
+    SDL_free(displays);
+    const SDL_DisplayMode *desktopmode = displayID ? SDL_GetDesktopDisplayMode(displayID) : nullptr;
+    int const matchedResolution = (desktopmode && desktopmode->w == x && desktopmode->h == y);
+    int const borderless = (r_borderless == 1 || (r_borderless == 2 && matchedResolution)) ? SDL_WINDOW_BORDERLESS : 0;
+#ifdef __EMSCRIPTEN__
+    uint32_t const resizable = 0;
+#else
+    uint32_t const resizable = SDL_WINDOW_RESIZABLE;
+#endif
+
+#ifdef USE_OPENGL
+    if (c > 8 || !nogl)
+    {
+        int32_t i;
+
+        if (nogl)
+            return -1;
+
+        struct glattribs
+        {
+            SDL_GLattr attr;
+            int32_t value;
+        } sdlayer_gl_attributes[] =
+        {
+              { SDL_GL_CONTEXT_FLAGS,
+#ifndef NDEBUG
+              SDL_GL_CONTEXT_DEBUG_FLAG |
+#endif
+              SDL_GL_CONTEXT_ROBUST_ACCESS_FLAG },
+              { SDL_GL_CONTEXT_RESET_NOTIFICATION, SDL_GL_CONTEXT_RESET_LOSE_CONTEXT },
+              { SDL_GL_DOUBLEBUFFER, 1 },
+
+              { SDL_GL_STENCIL_SIZE, 1 },
+              { SDL_GL_ACCELERATED_VISUAL, 1 },
+              { SDL_GL_DEPTH_SIZE, 24 },
+          };
+
+        SDL_GL_ATTRIBUTES(i, sdlayer_gl_attributes);
+
+        sdl_window = SDL_CreateWindow("", x, y, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | borderless);
+
+        if (sdl_window)
+        {
+            if (g_windowPosValid)
+                SDL_SetWindowPosition(sdl_window, g_windowPos.x, g_windowPos.y);
+            sdl_context = SDL_GL_CreateContext(sdl_window);
+        }
+
+        if (!sdl_window || !sdl_context)
+        {
+            LOG_F(ERROR, "Unable to set video mode: %s failed: %s.", sdl_window ? "SDL_GL_CreateContext" : "SDL_GL_CreateWindow",  SDL_GetError());
+            nogl = 1;
+        }
+
+#ifndef EDUKE32_GLES
+        gladLoadGLLoader((GLADloadproc)SDL_GL_GetProcAddress);
+#else
+        gladLoadGLES2Loader((GLADloadproc)SDL_GL_GetProcAddress);
+#endif
+        if (GLVersion.major < 2)
+        {
+            LOG_F(ERROR, "Video driver does not support OpenGL version 2 or greater; all OpenGL modes are unavailable.");
+            nogl = 1;
+        }
+
+        if (nogl)
+        {
+            destroy_window_resources();
+            return videoSetMode(x, y, c, fs);
+        }
+
+        SDL_GL_SetSwapInterval(sdlayer_getswapinterval(vsync_renderlayer));
+        vsync_renderlayer = sdlayer_checkvsync(vsync_renderlayer);
+
+        engineSetupImGui();
+    }
+    else
+#endif  // defined USE_OPENGL
+    {
+        sdl_window = SDL_CreateWindow("", x, y, resizable | borderless);
+        if (sdl_window && g_windowPosValid)
+            SDL_SetWindowPosition(sdl_window, g_windowPos.x, g_windowPos.y);
+        if (!sdl_window)
+            SDL2_VIDEO_ERR("SDL_CreateWindow");
+
+        sdl_surface = SDL_GetWindowSurface(sdl_window);
+        if (!sdl_surface)
+            SDL2_VIDEO_ERR("SDL_GetWindowSurface");
+    }
+
+    setvideomode_sdlcommonpost(x, y, c, fs, regrab);
+
+#if MICROPROFILE_ENABLED != 0
+    if (!nogl)
+        MicroProfileGpuInitGL();
+#endif
+
+#ifdef _WIN32
+    windowsHandleFocusChange(1);
+#endif
+
+    return 0;
+}
+#elif SDL_MAJOR_VERSION >= 2
 {
     int32_t regrab = 0, ret;
 
@@ -2260,10 +2838,24 @@ void videoShowFrame(int32_t w)
         while (lockcount) videoEndDrawing();
     }
 
+#if SDL_MAJOR_VERSION >= 3
+    if (sdl_window && (!sdl_surface || !SDL_WindowHasSurface(sdl_window)))
+        sdl_surface = SDL_GetWindowSurface(sdl_window);
+#endif
     if (SDL_MUSTLOCK(sdl_surface)) SDL_LockSurface(sdl_surface);
+#if SDL_MAJOR_VERSION >= 3
+    softsurface_blitBuffer((uint32_t*) sdl_surface->pixels, SDL_BITSPERPIXEL(sdl_surface->format));
+#else
     softsurface_blitBuffer((uint32_t*) sdl_surface->pixels, sdl_surface->format->BitsPerPixel);
+#endif
     if (SDL_MUSTLOCK(sdl_surface)) SDL_UnlockSurface(sdl_surface);
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    if (!SDL_UpdateWindowSurface(sdl_window))
+    {
+        sdl_surface = SDL_GetWindowSurface(sdl_window);
+        SDL_UpdateWindowSurface(sdl_window);
+    }
+#elif SDL_MAJOR_VERSION >= 2
     if (SDL_UpdateWindowSurface(sdl_window))
     {
         // If a fullscreen X11 window is minimized then this may be required.
@@ -2297,11 +2889,25 @@ int32_t videoUpdatePalette(int32_t start, int32_t num)
     else
 #endif
     {
+#if SDL_MAJOR_VERSION >= 3
+        if (sdl_window && (!sdl_surface || !SDL_WindowHasSurface(sdl_window)))
+            sdl_surface = SDL_GetWindowSurface(sdl_window);
+#endif
         if (sdl_surface)
+        {
+#if SDL_MAJOR_VERSION >= 3
+            const SDL_PixelFormatDetails *details = SDL_GetPixelFormatDetails(sdl_surface->format);
+            softsurface_setPalette(curpalettefaded,
+                                   details ? details->Rmask : 0,
+                                   details ? details->Gmask : 0,
+                                   details ? details->Bmask : 0);
+#else
             softsurface_setPalette(curpalettefaded,
                                    sdl_surface->format->Rmask,
                                    sdl_surface->format->Gmask,
                                    sdl_surface->format->Bmask);
+#endif
+        }
     }
 
     return 0;
@@ -2326,6 +2932,10 @@ int32_t videoSetGamma(void)
     }
 #endif
 
+#if SDL_MAJOR_VERSION >= 3
+    gammabrightness = 0;
+    return -1;
+#else
     int32_t i;
     uint16_t gammaTable[768];
     float gamma = max(MIN_GAMMA, min(MAX_GAMMA, g_videoGamma));
@@ -2374,14 +2984,22 @@ int32_t videoSetGamma(void)
     }
 
     return i;
+#endif
 }
 
 #if !defined __APPLE__ && !defined EDUKE32_TOUCH_DEVICES
 extern "C" struct sdlappicon sdlappicon;
 static inline SDL_Surface *loadappicon(void)
 {
+#if SDL_MAJOR_VERSION >= 3
+    SDL_Surface *surf = SDL_CreateSurfaceFrom(sdlappicon.width, sdlappicon.height,
+                                             SDL_PIXELFORMAT_RGBA32,
+                                             (void *)sdlappicon.pixels,
+                                             sdlappicon.width * 4);
+#else
     SDL_Surface *surf = SDL_CreateRGBSurfaceFrom((void *)sdlappicon.pixels, sdlappicon.width, sdlappicon.height, 32,
                                                  sdlappicon.width * 4, 0xffl, 0xff00l, 0xff0000l, 0xff000000l);
+#endif
     return surf;
 }
 #endif
@@ -2400,17 +3018,26 @@ int32_t handleevents_peekkeys(void)
 {
     SDL_PumpEvents();
 
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    return SDL_PeepEvents(NULL, 1, SDL_PEEKEVENT, SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_DOWN);
+#elif SDL_MAJOR_VERSION >= 2
     return SDL_PeepEvents(NULL, 1, SDL_PEEKEVENT, SDL_KEYDOWN, SDL_KEYDOWN);
 #else
     return SDL_PeepEvents(NULL, 1, SDL_PEEKEVENT, SDL_EVENTMASK(SDL_KEYDOWN));
 #endif
 }
 
+#if SDL_MAJOR_VERSION >= 3
+void handleevents_updatemousestate(bool down)
+{
+    g_mouseClickState = down ? MOUSE_PRESSED : MOUSE_RELEASED;
+}
+#else
 void handleevents_updatemousestate(uint8_t state)
 {
     g_mouseClickState = state == SDL_RELEASED ? MOUSE_RELEASED : MOUSE_PRESSED;
 }
+#endif
 
 
 //
@@ -2423,6 +3050,49 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
     switch (ev->type)
     {
 #if !defined EDUKE32_IOS
+#if SDL_MAJOR_VERSION >= 3
+        case SDL_EVENT_MOUSE_MOTION:
+#ifndef GEKKO
+            g_mouseAbs.x = Blrintf(ev->motion.x);
+            g_mouseAbs.y = Blrintf(ev->motion.y);
+            fallthrough__;
+#endif
+        case SDL_EVENT_JOYSTICK_BALL_MOTION:
+            if (appactive && g_mouseGrabbed)
+            {
+                g_mousePos.x += Blrintf(ev->motion.xrel);
+                g_mousePos.y += Blrintf(ev->motion.yrel);
+            }
+            break;
+
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+        {
+            int32_t j;
+
+            switch (ev->button.button)
+            {
+                default: j = -1; break;
+                case SDL_BUTTON_LEFT: j = 0; handleevents_updatemousestate(ev->button.down); break;
+                case SDL_BUTTON_RIGHT: j = 1; break;
+                case SDL_BUTTON_MIDDLE: j = 2; break;
+                case SDL_BUTTON_X1: j = 3; break;
+                case SDL_BUTTON_X2: j = 6; break;
+            }
+
+            if (j < 0)
+                break;
+
+            if (ev->button.down)
+                g_mouseBits |= (1 << j);
+            else
+                g_mouseBits &= ~(1 << j);
+
+            if (g_mouseCallback)
+                g_mouseCallback(j+1, ev->button.down);
+            break;
+        }
+#else
         case SDL_MOUSEMOTION:
 #ifndef GEKKO
             g_mouseAbs.x = ev->motion.x;
@@ -2497,8 +3167,19 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
                 g_mouseCallback(j+1, ev->button.state == SDL_PRESSED);
             break;
         }
+#endif
 #else
-# if SDL_MAJOR_VERSION >= 2
+# if SDL_MAJOR_VERSION >= 3
+        case SDL_EVENT_FINGER_UP:
+            g_mouseClickState = MOUSE_RELEASED;
+            break;
+        case SDL_EVENT_FINGER_DOWN:
+            g_mouseClickState = MOUSE_PRESSED;
+        case SDL_EVENT_FINGER_MOTION:
+            g_mouseAbs.x = Blrintf(ev->tfinger.x * xdim);
+            g_mouseAbs.y = Blrintf(ev->tfinger.y * ydim);
+            break;
+# elif SDL_MAJOR_VERSION >= 2
         case SDL_FINGERUP:
             g_mouseClickState = MOUSE_RELEASED;
             break;
@@ -2510,20 +3191,86 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
             break;
 # endif
 #endif
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+        case SDL_EVENT_GAMEPAD_ADDED:
+        case SDL_EVENT_GAMEPAD_REMOVED:
+            if (g_controllerHotplugCallback)
+                g_controllerHotplugCallback();
+            break;
+        case SDL_EVENT_JOYSTICK_AXIS_MOTION:
+            if (joystick.isGameController)
+                break;
+            if (appactive && ev->jaxis.axis < joystick.numAxes)
+            {
+                joystick.pAxis[ev->jaxis.axis] = ev->jaxis.value;
+            }
+            break;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            if (appactive && ev->gaxis.axis < joystick.numAxes)
+            {
+                joystick.pAxis[ev->gaxis.axis] = ev->gaxis.value;
+            }
+            break;
+        case SDL_EVENT_JOYSTICK_HAT_MOTION:
+        {
+            int32_t hatvals[16] = {
+                -1,     // centre
+                0,      // up 1
+                9000,   // right 2
+                4500,   // up+right 3
+                18000,  // down 4
+                -1,     // down+up!! 5
+                13500,  // down+right 6
+                -1,     // down+right+up!! 7
+                27000,  // left 8
+                27500,  // left+up 9
+                -1,     // left+right!! 10
+                -1,     // left+right+up!! 11
+                22500,  // left+down 12
+                -1,     // left+down+up!! 13
+                -1,     // left+down+right!! 14
+                -1,     // left+down+right+up!! 15
+            };
+            if (appactive && ev->jhat.hat < joystick.numHats)
+                joystick.pHat[ev->jhat.hat] = hatvals[ev->jhat.value & 15];
+            break;
+        }
+        case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+        case SDL_EVENT_JOYSTICK_BUTTON_UP:
+            if (joystick.isGameController)
+                break;
+            if (appactive && ev->jbutton.button < joystick.numButtons)
+            {
+                if (ev->jbutton.down)
+                    joystick.bits |= 1 << ev->jbutton.button;
+                else
+                    joystick.bits &= ~(1 << ev->jbutton.button);
+            }
+            break;
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
+            if (appactive && ev->gbutton.button < joystick.numButtons)
+            {
+                if (ev->gbutton.down)
+                    joystick.bits |= 1 << ev->gbutton.button;
+                else
+                    joystick.bits &= ~(1 << ev->gbutton.button);
+            }
+            break;
+        case SDL_EVENT_QUIT:
+            quitevent = 1;
+            return -1;
+#elif SDL_MAJOR_VERSION >= 2
         case SDL_CONTROLLERDEVICEADDED:
         case SDL_CONTROLLERDEVICEREMOVED:
             if (g_controllerHotplugCallback && SDL_NumJoysticks() != numjoysticks)
                 g_controllerHotplugCallback();
             break;
-#endif
         case SDL_JOYAXISMOTION:
-#if SDL_MAJOR_VERSION >= 2
             if (joystick.isGameController)
                 break;
             fallthrough__;
         case SDL_CONTROLLERAXISMOTION:
-#endif
             if (appactive && ev->jaxis.axis < joystick.numAxes)
             {
                 joystick.pAxis[ev->jaxis.axis] = ev->jaxis.value;
@@ -2557,13 +3304,11 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
 
         case SDL_JOYBUTTONDOWN:
         case SDL_JOYBUTTONUP:
-#if SDL_MAJOR_VERSION >= 2
             if (joystick.isGameController)
                 break;
             fallthrough__;
         case SDL_CONTROLLERBUTTONDOWN:
         case SDL_CONTROLLERBUTTONUP:
-#endif
             if (appactive && ev->jbutton.button < joystick.numButtons)
             {
                 if (ev->jbutton.state == SDL_PRESSED)
@@ -2581,13 +3326,327 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
         case SDL_QUIT:
             quitevent = 1;
             return -1;
+#else
+        case SDL_JOYAXISMOTION:
+            if (appactive && ev->jaxis.axis < joystick.numAxes)
+            {
+                joystick.pAxis[ev->jaxis.axis] = ev->jaxis.value;
+            }
+            break;
+
+        case SDL_JOYHATMOTION:
+        {
+            int32_t hatvals[16] = {
+                -1,     // centre
+                0,      // up 1
+                9000,   // right 2
+                4500,   // up+right 3
+                18000,  // down 4
+                -1,     // down+up!! 5
+                13500,  // down+right 6
+                -1,     // down+right+up!! 7
+                27000,  // left 8
+                27500,  // left+up 9
+                -1,     // left+right!! 10
+                -1,     // left+right+up!! 11
+                22500,  // left+down 12
+                -1,     // left+down+up!! 13
+                -1,     // left+down+right!! 14
+                -1,     // left+down+right+up!! 15
+            };
+            if (appactive && ev->jhat.hat < joystick.numHats)
+                joystick.pHat[ev->jhat.hat] = hatvals[ev->jhat.value & 15];
+            break;
+        }
+
+        case SDL_JOYBUTTONDOWN:
+        case SDL_JOYBUTTONUP:
+            if (appactive && ev->jbutton.button < joystick.numButtons)
+            {
+                if (ev->jbutton.state == SDL_PRESSED)
+                    joystick.bits |= 1 << ev->jbutton.button;
+                else
+                    joystick.bits &= ~(1 << ev->jbutton.button);
+
+#ifdef GEKKO
+                if (ev->jbutton.button == 0) // WII_A
+                    handleevents_updatemousestate(ev->jbutton.state);
+#endif
+            }
+            break;
+
+        case SDL_QUIT:
+            quitevent = 1;
+            return -1;
+#endif
     }
 
     return 0;
 }
 
 int32_t handleevents_pollsdl(void);
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+
+// SDL 3.0 specific event handling
+int32_t handleevents_pollsdl(void)
+{
+    int32_t code, rv=0, j;
+    SDL_Event ev;
+
+    g_ImGuiCapturedDevices = 0;
+
+    if (g_ImGui_IO)
+    {
+        if (g_ImGuiCaptureInput && g_ImGui_IO->WantCaptureKeyboard)
+            g_ImGuiCapturedDevices = DEV_KEYBOARD;
+
+        if (g_ImGui_IO->WantCaptureMouse)
+            g_ImGuiCapturedDevices |= DEV_MOUSE;
+    }
+
+    while (SDL_PollEvent(&ev))
+    {
+        if (g_ImGui_IO)
+        {
+            if (g_ImGui_IO->WantCaptureKeyboard && (ev.type == SDL_EVENT_TEXT_INPUT || ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_KEY_UP))
+                if (ImGui_ImplSDL3_ProcessEvent(&ev) && ev.type == SDL_EVENT_TEXT_INPUT)
+                    continue;
+
+            if (g_ImGui_IO->WantCaptureMouse && (ev.type == SDL_EVENT_MOUSE_MOTION || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_UP || ev.type == SDL_EVENT_MOUSE_WHEEL))
+                if (ImGui_ImplSDL3_ProcessEvent(&ev))
+                    continue;
+        }
+
+        switch (ev.type)
+        {
+            case SDL_EVENT_DROP_FILE:
+                if (g_fileDropCallback)
+                    g_fileDropCallback(ev.drop.data);
+                break;
+            case SDL_EVENT_TEXT_INPUT:
+                if (ev.text.text)
+                {
+                    for (j = 0; ev.text.text[j]; ++j)
+                    {
+                        code = (uint8_t)ev.text.text[j];
+
+                        if (code != g_keyAsciiTable[OSD_OSDKey()] && !keyBufferFull())
+                        {
+                            if (OSD_HandleChar(code))
+                                keyBufferInsert(code);
+                        }
+                    }
+                }
+                break;
+
+            case SDL_EVENT_KEY_DOWN:
+            case SDL_EVENT_KEY_UP:
+            {
+                auto const &sc = ev.key.scancode;
+                code = keytranslation[sc];
+
+                static const int MODIFIERS =
+                    SDL_KMOD_LSHIFT|SDL_KMOD_RSHIFT|SDL_KMOD_LCTRL|SDL_KMOD_RCTRL|
+                    SDL_KMOD_LALT|SDL_KMOD_RALT|SDL_KMOD_LGUI|SDL_KMOD_RGUI;
+
+                if (ev.key.down && !keyBufferFull() &&
+                    (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER ||
+                     sc == SDL_SCANCODE_ESCAPE ||
+                     sc == SDL_SCANCODE_BACKSPACE ||
+                     sc == SDL_SCANCODE_TAB ||
+                     (((ev.key.mod) & MODIFIERS) == SDL_KMOD_LCTRL &&
+                      (sc >= SDL_SCANCODE_A && sc <= SDL_SCANCODE_Z))))
+                {
+                    char keyvalue;
+                    switch (sc)
+                    {
+                        case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: keyvalue = '\r'; break;
+                        case SDL_SCANCODE_ESCAPE: keyvalue = 27; break;
+                        case SDL_SCANCODE_BACKSPACE: keyvalue = '\b'; break;
+                        case SDL_SCANCODE_TAB: keyvalue = '\t'; break;
+                        default: keyvalue = sc - SDL_SCANCODE_A + 1; break;
+                    }
+                    if (OSD_HandleChar(keyvalue))
+                        keyBufferInsert(keyvalue);
+                }
+                else if (ev.key.down &&
+                         ev.key.key != g_keyAsciiTable[OSD_OSDKey()] && !keyBufferFull() &&
+                         !SDL_TextInputActive(sdl_window))
+                {
+                    SDL_Keycode keyvalue = ev.key.key;
+
+                    if ('a' <= keyvalue && keyvalue <= 'z')
+                    {
+                        if (!!(ev.key.mod & SDL_KMOD_SHIFT) ^ !!(ev.key.mod & SDL_KMOD_CAPS))
+                            keyvalue -= 'a'-'A';
+                    }
+                    else if (ev.key.mod & SDL_KMOD_SHIFT)
+                    {
+                        switch (keyvalue)
+                        {
+                            case '\'': keyvalue = '"'; break;
+                            case ',': keyvalue = '<'; break;
+                            case '-': keyvalue = '_'; break;
+                            case '.': keyvalue = '>'; break;
+                            case '/': keyvalue = '?'; break;
+                            case '0': keyvalue = ')'; break;
+                            case '1': keyvalue = '!'; break;
+                            case '2': keyvalue = '@'; break;
+                            case '3': keyvalue = '#'; break;
+                            case '4': keyvalue = '$'; break;
+                            case '5': keyvalue = '%'; break;
+                            case '6': keyvalue = '^'; break;
+                            case '7': keyvalue = '&'; break;
+                            case '8': keyvalue = '*'; break;
+                            case '9': keyvalue = '('; break;
+                            case ';': keyvalue = ':'; break;
+                            case '=': keyvalue = '+'; break;
+                            case '[': keyvalue = '{'; break;
+                            case '\\': keyvalue = '|'; break;
+                            case ']': keyvalue = '}'; break;
+                            case '`': keyvalue = '~'; break;
+                        }
+                    }
+                    else if (ev.key.mod & SDL_KMOD_NUM)
+                    {
+                        switch (keyvalue)
+                        {
+                            case SDLK_KP_1: keyvalue = '1'; break;
+                            case SDLK_KP_2: keyvalue = '2'; break;
+                            case SDLK_KP_3: keyvalue = '3'; break;
+                            case SDLK_KP_4: keyvalue = '4'; break;
+                            case SDLK_KP_5: keyvalue = '5'; break;
+                            case SDLK_KP_6: keyvalue = '6'; break;
+                            case SDLK_KP_7: keyvalue = '7'; break;
+                            case SDLK_KP_8: keyvalue = '8'; break;
+                            case SDLK_KP_9: keyvalue = '9'; break;
+                            case SDLK_KP_0: keyvalue = '0'; break;
+                            case SDLK_KP_PERIOD: keyvalue = '.'; break;
+                            case SDLK_KP_COMMA: keyvalue = ','; break;
+                        }
+                    }
+
+                    switch (keyvalue)
+                    {
+                        case SDLK_KP_DIVIDE: keyvalue = '/'; break;
+                        case SDLK_KP_MULTIPLY: keyvalue = '*'; break;
+                        case SDLK_KP_MINUS: keyvalue = '-'; break;
+                        case SDLK_KP_PLUS: keyvalue = '+'; break;
+                    }
+
+                    if ((unsigned)keyvalue <= 0x7Fu)
+                    {
+                        if (OSD_HandleChar(keyvalue))
+                            keyBufferInsert(keyvalue);
+                    }
+                }
+
+                // hook in the osd
+                if ((j = OSD_HandleScanCode(code, ev.key.down)) <= 0)
+                {
+                    if (j == -1)  // osdkey
+                    {
+                        for (j = 0; j < NUMKEYS; ++j)
+                        {
+                            if (keyGetState(j))
+                            {
+                                if (keypresscallback)
+                                    keypresscallback(j, 0);
+                            }
+                            keySetState(j, 0);
+                        }
+                    }
+                    break;
+                }
+
+                if (ev.key.down)
+                {
+                    if (!keyGetState(code))
+                    {
+                        if (keypresscallback)
+                            keypresscallback(code, 1);
+                    }
+                    keySetState(code, 1);
+                }
+                else
+                {
+                    if (code == 0x59)  // pause
+                        break;
+                    keySetState(code, 0);
+                    if (keypresscallback)
+                        keypresscallback(code, 0);
+                }
+                break;
+            }
+
+            case SDL_EVENT_MOUSE_WHEEL:
+                if (ev.wheel.y > 0)
+                {
+                    g_mouseBits |= 16;
+                    if (g_mouseCallback)
+                        g_mouseCallback(5, 1);
+                }
+                if (ev.wheel.y < 0)
+                {
+                    g_mouseBits |= 32;
+                    if (g_mouseCallback)
+                        g_mouseCallback(6, 1);
+                }
+                break;
+
+            case SDL_EVENT_WINDOW_MINIMIZED:
+                sdl_minimized = true;
+                break;
+            case SDL_EVENT_WINDOW_RESTORED:
+            case SDL_EVENT_WINDOW_MAXIMIZED:
+                sdl_minimized = false;
+                break;
+            case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            case SDL_EVENT_WINDOW_FOCUS_LOST:
+                appactive = (ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED);
+                if (g_mouseGrabbed && g_mouseEnabled)
+                    grabmouse_low(appactive);
+#ifdef _WIN32
+                windowsHandleFocusChange(appactive);
+#endif
+                break;
+
+            case SDL_EVENT_WINDOW_MOVED:
+            {
+                if (fullscreen) break;
+                g_windowPos = { ev.window.data1, ev.window.data2 };
+                g_windowPosValid = true;
+
+                int displayindex = SDL_GetDisplayForWindow(sdl_window);
+
+                if (r_displayindex != displayindex || !modeschecked)
+                {
+                    r_displayindex = displayindex;
+                    modeschecked = 0;
+                    videoGetModes();
+                }
+                break;
+            }
+            case SDL_EVENT_WINDOW_RESIZED:
+#if !defined(__EMSCRIPTEN__)
+                if (fullscreen) break;
+                sdl_resize = { ev.window.data1 & ~1, ev.window.data2 & ~1 };
+#endif
+                break;
+            case SDL_EVENT_WINDOW_MOUSE_ENTER:
+            case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+                g_mouseInsideWindow = (ev.type == SDL_EVENT_WINDOW_MOUSE_ENTER);
+                break;
+
+            default:
+                rv = handleevents_sdlcommon(&ev);
+                break;
+        }
+    }
+
+    return rv;
+}
+#elif SDL_MAJOR_VERSION >= 2
 
 // SDL 2.0 specific event handling
 int32_t handleevents_pollsdl(void)
@@ -2881,7 +3940,39 @@ int32_t handleevents(void)
 
     int32_t rv;
 
-#if SDL_VERSION_ATLEAST(2, 0, 9)
+#if SDL_MAJOR_VERSION >= 3
+    if (g_ImGuiFrameActive)
+    {
+        ImGui::EndFrame();
+        g_ImGuiFrameActive = false;
+    }
+
+    if (joystick.hasRumble)
+    {
+        auto dorumble = [](uint16_t const low, uint16_t const high, uint32_t const time)
+        {
+            if (joystick.isGameController)
+                SDL_RumbleGamepad(gamepad, low, high, time);
+            else
+                SDL_RumbleJoystick(joydev, low, high, time);
+        };
+
+        static uint32_t rumbleZeroTime;
+
+        if (joystick.rumbleLow || joystick.rumbleHigh)
+        {
+            rumbleZeroTime = timerGetTicks() + joystick.rumbleTime;
+
+            dorumble(joystick.rumbleLow, joystick.rumbleHigh, joystick.rumbleTime);
+            joystick.rumbleTime = joystick.rumbleLow = joystick.rumbleHigh = 0;
+        }
+        else if (rumbleZeroTime && timerGetTicks() >= rumbleZeroTime)
+        {
+            rumbleZeroTime = 0;
+            dorumble(0, 0, 0);
+        }
+    }
+#elif SDL_VERSION_ATLEAST(2, 0, 9)
     if (g_ImGuiFrameActive)
     {
         ImGui::EndFrame();

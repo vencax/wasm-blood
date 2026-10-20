@@ -2271,8 +2271,11 @@ RESTART:
     gViewIndex = myconnectindex;
     gMe = gView = &gPlayer[myconnectindex];
     netBroadcastPlayerInfo(myconnectindex);
-    LOG_F(INFO, "Waiting for network players!");
-    netWaitForEveryone(0);
+    if (numplayers > 1)
+    {
+        LOG_F(INFO, "Waiting for network players!");
+        netWaitForEveryone(0);
+    }
     if (gRestartGame)
     {
         // Network error
@@ -2310,6 +2313,7 @@ RESTART:
     ready2send = 1;
     static bool frameJustDrawn;
     static int nGammaMenu = !gSetup.quickstart ? 0 : 40;
+    LOG_F(INFO, "Initialization complete. Entering main loop.");
     while (!gQuitGame)
     {
         bool bDraw;
@@ -3349,3 +3353,17 @@ void sndPlaySpecialMusicOrNothing(int nMusic)
         strncpy(gGameOptions.zLevelSong, gEpisodeInfo[nEpisode].levelsInfo[nLevel].Song, BMAX_PATH);
     }
 }
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+
+void wasm_sync_fs(const char *reason)
+{
+    EM_ASM({
+        if (Module.syncFS) {
+            Module.syncFS(UTF8ToString($0));
+        }
+    }, reason ? reason : "sync");
+}
+#endif
+

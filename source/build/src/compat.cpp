@@ -125,6 +125,11 @@ char *Bgethomedir(void)
     if (drv)
         drv[1] = '\0';
     return Xstrdup(cwd);
+#elif defined(__EMSCRIPTEN__)
+    char const *e = getenv("HOME");
+    if (!e || !e[0])
+        return Xstrdup("/home/web_user");
+    return Xstrdup(e);
 #else
     char const *e;
     if ((e = getenv("HOME")) == NULL || e[0] == '\0')

@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "SmackerDecoder.h"
 #include "fx_man.h"
 #include "keyboard.h"
+#include "mouse.h"
 #include "common_game.h"
 #include "blood.h"
 #include "config.h"
@@ -45,6 +46,11 @@ inline char keyJoyGetScan(void)
         JOYSTICK_ClearAllButtons();
         if ((joy == (1 << CONTROLLER_BUTTON_A)) || (joy == (1 << CONTROLLER_BUTTON_B)) || (joy == (1 << CONTROLLER_BUTTON_START)))
             ch = 1;
+    }
+    if (!ch && MOUSE_GetButtons())
+    {
+        MOUSE_ClearButton(M_LEFTBUTTON | M_RIGHTBUTTON | M_MIDDLEBUTTON);
+        ch = 1;
     }
     return ch;
 }

@@ -28,7 +28,9 @@ extern void mutex_destroy(mutex_t *mutex);
 
 static FORCE_INLINE void mutex_lock(mutex_t *mutex)
 {
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    SDL_LockSpinlock(mutex);
+#elif SDL_MAJOR_VERSION == 2
     SDL_AtomicLock(mutex);
 #elif defined _WIN32
     EnterCriticalSection(mutex);
@@ -39,7 +41,9 @@ static FORCE_INLINE void mutex_lock(mutex_t *mutex)
 
 static FORCE_INLINE void mutex_unlock(mutex_t *mutex)
 {
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    SDL_UnlockSpinlock(mutex);
+#elif SDL_MAJOR_VERSION == 2
     SDL_AtomicUnlock(mutex);
 #elif defined _WIN32
     LeaveCriticalSection(mutex);
@@ -51,7 +55,9 @@ static FORCE_INLINE void mutex_unlock(mutex_t *mutex)
 #if SDL_MAJOR_VERSION != 1
 static FORCE_INLINE bool mutex_try(mutex_t *mutex)
 {
-#if SDL_MAJOR_VERSION >= 2
+#if SDL_MAJOR_VERSION >= 3
+    return SDL_TryLockSpinlock(mutex);
+#elif SDL_MAJOR_VERSION == 2
     return SDL_AtomicTryLock(mutex);
 #elif defined _WIN32
     return TryEnterCriticalSection(mutex);

@@ -274,7 +274,9 @@ int timerInit(int const tickspersecond)
         OSD_RegisterCvar(&sys_timer_cvar, osdcmd_sys_timer);
 
 #ifdef HAVE_TIMER_SDL
+#if SDL_MAJOR_VERSION < 3
         SDL_InitSubSystem(SDL_INIT_TIMER);
+#endif
 #endif
 #ifdef HAVE_TIMER_RDTSC
         if (tsc_freq == 0)

@@ -67,8 +67,8 @@ graph TD
         end
 
         subgraph EmscriptenBridge ["Emscripten Platform Layer"]
-            SDL2_Video["SDL2 Video -> WebGL 1.0 / 2.0"]
-            SDL2_Audio["SDL2 Audio -> Web Audio API"]
+            SDL3_Video["SDL3 Video -> WebGL 1.0 / 2.0"]
+            SDL3_Audio["SDL3 AudioStream -> Web Audio API"]
             Asyncify["Emscripten ASYNCIFY / Loop Bridge"]
             VFS["Emscripten Virtual Filesystem (MEMFS)"]
             IDBFS["IndexedDB File System (Persistent Saves & Assets)"]
@@ -83,11 +83,11 @@ graph TD
         end
     end
 
-    HTML5 <--> SDL2_Video
+    HTML5 <--> SDL3_Video
     InputHandler --> NotBloodCore
     AssetPicker --> VFS
     VFS <--> IDBFS
-    SDL2_Audio <--> NotBloodCore
+    SDL3_Audio <--> NotBloodCore
     Asyncify <--> NotBloodCore
     NotBloodCore --> BuildEngine
     NotBloodCore --> GameLogic
@@ -98,24 +98,24 @@ graph TD
 ### Core Engine
 - **Upstream Repository**: [clipmove/NotBlood](https://github.com/clipmove/NotBlood)
 - **Language**: C / C++
-- **Dependencies**: SDL2, Vorbis / Ogg, Zlib.
+- **Dependencies**: SDL3, Dear ImGui (SDL3 backend), Vorbis / Ogg, Zlib.
 
 ### Build System & Toolchain
 - **Compiler**: [Emscripten](https://emscripten.org/) (`emcc` / `em++`) targeting WebAssembly (`wasm32`).
 - **Flags & Options**:
-  - `-s USE_SDL=2` for windowing, video context, input events, and audio callbacks.
+  - `-s USE_SDL=3` for windowing, video context, input events, gamepad API, and modern audio streaming.
   - `-s WASM=1` with optimized code generation (`-O2` / `-O3`).
-  - `-s ALLOW_MEMORY_GROWTH=1` (starting with an initial memory pool of 128 MB, expandable to 512 MB).
+  - `-s ALLOW_MEMORY_GROWTH=1` (starting with an initial memory pool of 256 MB, expandable up to 2 GB).
 
 ### Video & Rendering
-- **Backend**: SDL2 video initialized over an HTML5 `<canvas>` element via WebGL 1.0 or 2.0 context.
+- **Backend**: SDL3 video initialized over an HTML5 `<canvas>` element via WebGL 1.0 or 2.0 context.
 - **Render Modes**:
   - Classic 8-bit software rendering (blitted to WebGL texture) for authentic retro palette effects.
   - Polymost 3D accelerated renderer for higher resolutions and widescreen aspect ratios.
 - **Aspect Ratio**: Correct 4:3 pillarboxed display with optional widescreen scaling.
 
 ### Audio Subsystem
-- **Sound Effects**: 8-bit / 16-bit digital audio loaded from `SOUNDS.RFF` streamed through SDL2 audio into the browser's `AudioContext`.
+- **Sound Effects & Music**: Driven by SDL3's modern `SDL_AudioStream` architecture (`SDL_OpenAudioDeviceStream` with dynamic stream binding) feeding directly into the browser's `AudioContext`.
 - **Music**:
   - CD Audio tracks (ambient score by Daniel Bernstein and Guy Whitmore) supported via OGG / Vorbis files streamed directly.
   - MIDI playback supported via bundled soundfonts (SoundFont2 / Timidity engine or Web Audio synthesizer).
@@ -203,17 +203,18 @@ Click the canvas to lock the mouse and begin playing Episode 1.
 
 ### Phase 1: Proof-of-Concept (PoC)
 - [x] Set up Emscripten build configuration for the [NotBlood](https://github.com/clipmove/NotBlood) codebase.
-- [x] Resolve SDL2, Zlib, and Ogg/Vorbis dependencies under Emscripten.
+- [x] Resolve SDL3, Zlib, and Ogg/Vorbis dependencies under Emscripten.
 - [x] Integrate Emscripten `ASYNCIFY` into NotBlood's main execution loop.
 - [x] Compile a minimal WASM binary capable of mounting bundled Shareware Episode 1 assets.
 - [x] Verify playable rendering, keyboard movement, and map progression on **E1M1: Cradle to the Grave**.
 
 ### Phase 2: Minimum Viable Product (MVP)
-- [ ] Integrate Pointer Lock API for smooth mouselook and mouse firing.
-- [ ] Implement full digital sound effects playback via SDL2 audio / Web Audio.
-- [ ] Integrate CD audio music playback (OGG track streaming).
-- [ ] Connect `IDBFS` to persist user settings and NotBlood's autosaves across page reloads.
-- [ ] Build a clean, responsive web wrapper with fullscreen support and pause handling.
+- [x] Integrate Pointer Lock API for smooth mouselook and mouse firing.
+- [x] Implement full digital sound effects playback via SDL3 audio stream (`SDL_AudioStream`) / Web Audio.
+- [x] Implement modern Dear ImGui SDL3 backend integration (`imgui_impl_sdl3`).
+- [x] Integrate CD audio music playback (OGG track streaming with MIDI fallback).
+- [x] Connect `IDBFS` to persist user settings and NotBlood's autosaves across page reloads.
+- [x] Build a clean, responsive web wrapper with fullscreen support, aspect ratio toggle, and pause handling.
 
 ### Phase 3: Retail Asset Support & Optimization
 - [ ] Create a client-side Asset Manager UI supporting drag-and-drop ingestion of retail *One Unit: Whole Blood* and expansions.
@@ -246,4 +247,4 @@ Click the canvas to lock the mouse and begin playing Episode 1.
 - [nukeykt/NBlood](https://github.com/nukeykt/NBlood) — Base reverse-engineered C source port of Blood by Alexander Makarov.
 - [DigitalCyberSoft/eduke32-wasm](https://github.com/DigitalCyberSoft/eduke32-wasm) — Reference WebAssembly port of EDuke32.
 - [EDuke32 Project Family](https://wiki.eduke32.com/wiki/EDuke32_Project_Family) — Documentation of the Build engine source port lineage.
-- [Emscripten Documentation](https://emscripten.org/docs/) — Guide to porting C/C++ and SDL2 applications to WebAssembly.
+- [Emscripten Documentation](https://emscripten.org/docs/) — Guide to porting C/C++ and SDL applications to WebAssembly.

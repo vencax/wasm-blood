@@ -113,12 +113,16 @@ void softsurface_setPalette(void* pPalette,
     uint32_t destBlueShift = countTrailingZeros(destBlueMask);
     uint32_t destBlueLoss = 8 - countTrailingZeros((destBlueMask>>destBlueShift)+1);
 
+    uint32_t const rgbMask = destRedMask | destGreenMask | destBlueMask;
+    uint32_t const alphaMask = rgbMask ? ~rgbMask : 0;
+
     uint8_t* pUI8Palette = (uint8_t*) pPalette;
     for (int i = 0; i < 256; ++i)
     {
         pPal[i] = ((pUI8Palette[sizeof(uint32_t)*i] >> destRedLoss << destRedShift) & destRedMask) |
                   ((pUI8Palette[sizeof(uint32_t)*i+1] >> destGreenLoss << destGreenShift) & destGreenMask) |
-                  ((pUI8Palette[sizeof(uint32_t)*i+2] >> destBlueLoss << destBlueShift) & destBlueMask);
+                  ((pUI8Palette[sizeof(uint32_t)*i+2] >> destBlueLoss << destBlueShift) & destBlueMask) |
+                  alphaMask;
     }
 }
 

@@ -387,7 +387,23 @@ void CONFIG_SetDefaults(void)
     gSetup.xdim = droidinfo.screen_width;
     gSetup.ydim = droidinfo.screen_height;
 #else
-# if defined RENDERTYPESDL && SDL_MAJOR_VERSION > 1
+# if defined RENDERTYPESDL && SDL_MAJOR_VERSION >= 3
+    uint32_t inited = SDL_WasInit(SDL_INIT_VIDEO);
+    if (inited == 0)
+        SDL_Init(SDL_INIT_VIDEO);
+    else if (!(inited & SDL_INIT_VIDEO))
+        SDL_InitSubSystem(SDL_INIT_VIDEO);
+
+    int count = 0;
+    SDL_DisplayID *displays = SDL_GetDisplays(&count);
+    const SDL_DisplayMode *dm = (displays && count > 0) ? SDL_GetDesktopDisplayMode(displays[0]) : nullptr;
+    if (dm)
+    {
+        gSetup.xdim = dm->w;
+        gSetup.ydim = dm->h;
+    }
+    else
+# elif defined RENDERTYPESDL && SDL_MAJOR_VERSION > 1
     uint32_t inited = SDL_WasInit(SDL_INIT_VIDEO);
     if (inited == 0)
         SDL_Init(SDL_INIT_VIDEO);
@@ -463,8 +479,8 @@ void CONFIG_SetDefaults(void)
     gCustomPaletteInvert = 0;
     //ud.config.ShowWeapons     = 0;
     SoundToggle     = 1;
-    CDAudioToggle = 0;
-    CDAudioFallback = 0;
+    CDAudioToggle = 1;
+    CDAudioFallback = 1;
     DopplerToggle = 1;
     MusicDevice = ASS_SF2;
     Bstrcpy(SF2_BankFile, "notblood.sf2");
@@ -1316,6 +1332,9 @@ void CONFIG_WriteSetup(uint32_t flags)
     OSD_Printf("Wrote %s\n",SetupFilename);
     CONFIG_WriteSettings();
     Bfflush(NULL);
+#ifdef __EMSCRIPTEN__
+    wasm_sync_fs("Settings saved");
+#endif
 }
 
 #if 0

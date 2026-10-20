@@ -145,7 +145,7 @@ imgui_obj := $(obj)/$(imgui)
 imgui_excl :=
 
 ifneq ($(RENDERTYPE),SDL)
-    imgui_excl += imgui_impl_sdl2.cpp
+    imgui_excl += imgui_impl_sdl3.cpp
 endif
 ifneq ($(RENDERTYPE),WIN)
     imgui_excl += imgui_impl_win32.cpp

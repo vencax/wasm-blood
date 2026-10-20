@@ -1,6 +1,8 @@
 
 #if (SDL_MAJOR_VERSION == 1 && SDL_MINOR_VERSION < 3)
 static char keytranslation[SDLK_LAST];
+#elif SDL_MAJOR_VERSION >= 3
+static char keytranslation[SDL_SCANCODE_COUNT];
 #else
 static char keytranslation[SDL_NUM_SCANCODES];
 #endif

@@ -125,3 +125,6 @@ bool EnemiesNotBlood(void);
 bool fileExistsRFF(int id, const char* ext);
 int sndTryPlaySpecialMusic(int nMusic);
 void sndPlaySpecialMusicOrNothing(int nMusic);
+#ifdef __EMSCRIPTEN__
+void wasm_sync_fs(const char *reason = nullptr);
+#endif

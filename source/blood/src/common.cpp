@@ -115,6 +115,10 @@ void G_ExtInit(void)
 {
     char cwd[BMAX_PATH];
 
+#ifdef __EMSCRIPTEN__
+    addsearchpath("/");
+#endif
+
 #ifdef EDUKE32_OSX
     char *appdir = Bgetappdir();
     addsearchpath(appdir);

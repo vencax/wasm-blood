@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>NotBlood-WASM: Blood (1997) in the Browser</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -31,12 +32,18 @@
       display: block;
       width: 100%;
       height: 100%;
-      max-width: calc(100vh * 4 / 3);
-      max-height: calc(100vw * 3 / 4);
       image-rendering: pixelated;
       image-rendering: crisp-edges;
       cursor: crosshair;
       outline: none;
+    }
+    #canvas.aspect-4-3 {
+      max-width: calc(100vh * 4 / 3);
+      max-height: calc(100vw * 3 / 4);
+    }
+    #canvas.aspect-fill {
+      max-width: 100vw;
+      max-height: 100vh;
     }
     #overlay {
       position: absolute;
@@ -103,10 +110,15 @@
       text-align: center;
       line-height: 1.5;
     }
-    #fs-btn {
+    #top-bar {
       position: absolute;
       top: 12px;
       right: 12px;
+      display: flex;
+      gap: 8px;
+      z-index: 20;
+    }
+    .top-btn {
       background: rgba(30, 30, 30, 0.7);
       color: #ccc;
       border: 1px solid #555;
@@ -114,20 +126,45 @@
       padding: 6px 12px;
       font-size: 0.85rem;
       cursor: pointer;
-      z-index: 20;
-      transition: background 0.2s, color 0.2s;
+      transition: background 0.2s, color 0.2s, border-color 0.2s;
     }
-    #fs-btn:hover {
+    .top-btn:hover {
       background: rgba(80, 20, 20, 0.9);
       color: #fff;
       border-color: #ff4d4d;
+    }
+    #save-toast {
+      position: absolute;
+      bottom: 16px;
+      right: 16px;
+      background: rgba(139, 0, 0, 0.92);
+      color: #fff;
+      border: 1px solid #ff4d4d;
+      border-radius: 4px;
+      padding: 8px 16px;
+      font-size: 0.85rem;
+      font-family: monospace;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.3s, transform 0.3s;
+      z-index: 30;
+    }
+    #save-toast.show {
+      opacity: 1;
+      transform: translateY(0);
     }
   </style>
 </head>
 <body>
   <div id="game-container">
-    <button id="fs-btn" onclick="toggleFullscreen()" title="Toggle Fullscreen">Fullscreen</button>
-    <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+    <div id="top-bar">
+      <button id="aspect-btn" class="top-btn" onclick="toggleAspectRatio()" title="Toggle Aspect Ratio">Aspect: 4:3</button>
+      <button id="fs-btn" class="top-btn" onclick="toggleFullscreen()" title="Toggle Fullscreen">Fullscreen</button>
+    </div>
+    <canvas id="canvas" class="aspect-4-3" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+    <div id="save-toast">Game saved to browser storage</div>
     <div id="overlay">
       <h1>NotBlood</h1>
       <p>Blood (1997) &bull; WebAssembly Port</p>
@@ -137,7 +174,8 @@
       </div>
       <button id="click-to-play-btn" onclick="startGame()">Click to Enter the Crypt</button>
       <div class="controls-hint">
-        WASD to Move &bull; Mouse to Aim & Shoot &bull; Space to Open/Use &bull; Esc for Menu (Hold Esc to exit Fullscreen)<br>
+        WASD to Move &bull; Mouse to Aim & Shoot &bull; Space to Open/Use &bull; Esc for Menu<br>
+        Right-Click for Alt-Fire &bull; Mouse Wheel for Weapons<br>
         Click locks mouse cursor (Pointer Lock)
       </div>
     </div>
@@ -150,29 +188,67 @@
     var playBtn = document.getElementById('click-to-play-btn');
     var overlay = document.getElementById('overlay');
     var canvas = document.getElementById('canvas');
+    var saveToast = document.getElementById('save-toast');
+
+    var gameStarted = false;
+    var isPointerLocked = false;
+    var isAspect43 = true;
+
+    function showToast(msg) {
+      if (!saveToast) return;
+      saveToast.textContent = msg || 'Game saved to storage';
+      saveToast.classList.add('show');
+      if (showToast.timer) clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(function() {
+        saveToast.classList.remove('show');
+      }, 2500);
+    }
+
+    function toggleAspectRatio() {
+      isAspect43 = !isAspect43;
+      var btn = document.getElementById('aspect-btn');
+      if (isAspect43) {
+        canvas.classList.remove('aspect-fill');
+        canvas.classList.add('aspect-4-3');
+        if (btn) btn.textContent = 'Aspect: 4:3';
+      } else {
+        canvas.classList.remove('aspect-4-3');
+        canvas.classList.add('aspect-fill');
+        if (btn) btn.textContent = 'Aspect: Fill';
+      }
+    }
 
     function resumeAudio() {
-      if (typeof Module !== 'undefined' && Module.SDL2 && Module.SDL2.audioContext) {
-        if (Module.SDL2.audioContext.state === 'suspended') {
-          Module.SDL2.audioContext.resume();
+      if (typeof Module !== 'undefined') {
+        var sdl = Module.SDL3 || Module.SDL2;
+        if (sdl && sdl.audioContext && sdl.audioContext.state === 'suspended') {
+          sdl.audioContext.resume();
         }
       }
     }
 
     function lockPointer() {
-      canvas.requestPointerLock = canvas.requestPointerLock || canvas.mozRequestPointerLock;
       if (canvas.requestPointerLock) {
         canvas.requestPointerLock();
+      } else if (canvas.mozRequestPointerLock) {
+        canvas.mozRequestPointerLock();
+      } else if (canvas.webkitRequestPointerLock) {
+        canvas.webkitRequestPointerLock();
       }
     }
 
+    var isLockingKeyboard = false;
     async function lockKeyboard() {
+      if (isLockingKeyboard) return;
       if ((document.fullscreenElement || document.webkitFullscreenElement) &&
           navigator.keyboard && navigator.keyboard.lock) {
+        isLockingKeyboard = true;
         try {
           await navigator.keyboard.lock(['Escape']);
         } catch (e) {
           console.warn('Keyboard lock failed:', e);
+        } finally {
+          isLockingKeyboard = false;
         }
       }
     }
@@ -209,7 +285,6 @@
           } else if (container.webkitRequestFullscreen) {
             await container.webkitRequestFullscreen();
           }
-          await lockKeyboard();
         } else {
           unlockKeyboard();
           if (document.exitFullscreen) {
@@ -223,7 +298,25 @@
       }
     }
 
+    function onPointerLockChange() {
+      var locked = (document.pointerLockElement === canvas ||
+                    document.mozPointerLockElement === canvas ||
+                    document.webkitPointerLockElement === canvas);
+      isPointerLocked = !!locked;
+      if (isPointerLocked) {
+        resumeAudio();
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+          lockKeyboard();
+        }
+      }
+    }
+
+    document.addEventListener('pointerlockchange', onPointerLockChange);
+    document.addEventListener('mozpointerlockchange', onPointerLockChange);
+    document.addEventListener('webkitpointerlockchange', onPointerLockChange);
+
     function startGame() {
+      gameStarted = true;
       resumeAudio();
       lockPointer();
       overlay.classList.add('hidden');
@@ -232,24 +325,92 @@
 
     canvas.addEventListener('click', function() {
       resumeAudio();
-      lockPointer();
+      if (!isPointerLocked) {
+        lockPointer();
+      }
       if (document.fullscreenElement || document.webkitFullscreenElement) {
         lockKeyboard();
       }
     });
 
+    canvas.addEventListener('contextmenu', function(e) {
+      e.preventDefault();
+      return false;
+    });
+
+    var syncTimer = null;
+    function syncIDBFS(reason) {
+      if (reason) showToast(reason);
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(function() {
+        if (typeof FS !== 'undefined' && FS.syncfs) {
+          FS.syncfs(false, function(err) {
+            if (err) {
+              console.error('[NotBlood IDBFS] Error flushing to IndexedDB:', err);
+            } else {
+              console.log('[NotBlood IDBFS] Changes persisted to IndexedDB (' + (reason || 'sync') + ')');
+            }
+          });
+        }
+      }, 350);
+    }
+
+    window.addEventListener('beforeunload', function() {
+      if (typeof FS !== 'undefined' && FS.syncfs) {
+        FS.syncfs(false, function() {});
+      }
+    });
+
+    document.addEventListener('visibilitychange', function() {
+      if (document.hidden) {
+        if (typeof FS !== 'undefined' && FS.syncfs) {
+          FS.syncfs(false, function() {});
+        }
+        if (gameStarted && isPointerLocked) {
+          document.exitPointerLock?.();
+        }
+      }
+    });
+
     var Module = {
-      preRun: [],
+      preRun: [function() {
+        Module.addRunDependency('idbfs_sync');
+        try {
+          FS.mkdirTree('/home/web_user/.config/notblood');
+          FS.mount(IDBFS, {}, '/home/web_user/.config/notblood');
+          FS.syncfs(true, function(err) {
+            if (err) {
+              console.error('[NotBlood IDBFS] Error populating from IndexedDB:', err);
+            } else {
+              console.log('[NotBlood IDBFS] Persistent storage synchronized from IndexedDB.');
+            }
+            Module.removeRunDependency('idbfs_sync');
+          });
+        } catch (e) {
+          console.error('[NotBlood IDBFS] Mount failed:', e);
+          Module.removeRunDependency('idbfs_sync');
+        }
+      }],
       postRun: [function() {
         statusElem.textContent = "Engine initialized!";
         progressContainer.style.display = 'none';
         playBtn.style.display = 'block';
       }],
+      syncFS: function(reason) {
+        syncIDBFS(reason);
+      },
       print: function(text) {
         console.log("[NotBlood stdout] " + text);
       },
       printErr: function(text) {
-        console.error("[NotBlood stderr] " + text);
+        if (!text) return;
+        if (text.includes('ERROR|') || text.includes('FATAL|') || text.toLowerCase().includes('aborted')) {
+          console.error("[NotBlood stderr] " + text);
+        } else if (text.includes('WARNING|') || text.includes('WARN|')) {
+          console.warn("[NotBlood stderr] " + text);
+        } else {
+          console.info("[NotBlood stderr] " + text);
+        }
       },
       canvas: (function() {
         return canvas;
