@@ -137,7 +137,7 @@
       </div>
       <button id="click-to-play-btn" onclick="startGame()">Click to Enter the Crypt</button>
       <div class="controls-hint">
-        WASD to Move &bull; Mouse to Aim & Shoot &bull; Space to Open/Use &bull; Esc for Menu<br>
+        WASD to Move &bull; Mouse to Aim & Shoot &bull; Space to Open/Use &bull; Esc for Menu (Hold Esc to exit Fullscreen)<br>
         Click locks mouse cursor (Pointer Lock)
       </div>
     </div>
@@ -166,14 +166,60 @@
       }
     }
 
-    function toggleFullscreen() {
-      var container = document.getElementById('game-container');
-      if (!document.fullscreenElement) {
-        if (container.requestFullscreen) container.requestFullscreen();
-        else if (container.webkitRequestFullscreen) container.webkitRequestFullscreen();
+    async function lockKeyboard() {
+      if ((document.fullscreenElement || document.webkitFullscreenElement) &&
+          navigator.keyboard && navigator.keyboard.lock) {
+        try {
+          await navigator.keyboard.lock(['Escape']);
+        } catch (e) {
+          console.warn('Keyboard lock failed:', e);
+        }
+      }
+    }
+
+    function unlockKeyboard() {
+      if (navigator.keyboard && navigator.keyboard.unlock) {
+        navigator.keyboard.unlock();
+      }
+    }
+
+    function handleFullscreenChange() {
+      var fsBtn = document.getElementById('fs-btn');
+      var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      if (fsBtn) {
+        fsBtn.textContent = isFs ? 'Exit Fullscreen' : 'Fullscreen';
+      }
+      if (isFs) {
+        lockKeyboard();
       } else {
-        if (document.exitFullscreen) document.exitFullscreen();
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        unlockKeyboard();
+      }
+    }
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+
+    async function toggleFullscreen() {
+      var container = document.getElementById('game-container');
+      var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      try {
+        if (!isFs) {
+          if (container.requestFullscreen) {
+            await container.requestFullscreen();
+          } else if (container.webkitRequestFullscreen) {
+            await container.webkitRequestFullscreen();
+          }
+          await lockKeyboard();
+        } else {
+          unlockKeyboard();
+          if (document.exitFullscreen) {
+            await document.exitFullscreen();
+          } else if (document.webkitExitFullscreen) {
+            await document.webkitExitFullscreen();
+          }
+        }
+      } catch (err) {
+        console.warn('Fullscreen toggle failed:', err);
       }
     }
 
@@ -187,6 +233,9 @@
     canvas.addEventListener('click', function() {
       resumeAudio();
       lockPointer();
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        lockKeyboard();
+      }
     });
 
     var Module = {
