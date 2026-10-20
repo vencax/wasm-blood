@@ -366,7 +366,7 @@ int32_t mouseReadAbs(vec2_t * const pResult, vec2_t const * const pInput)
 
 int32_t mouseReadButtons(void)
 {
-    return (!g_mouseEnabled || !appactive || !g_mouseInsideWindow || (osd && osd->flags & OSD_CAPTURE)) ? 0 : g_mouseBits;
+    return (!g_mouseEnabled || !appactive || (!g_mouseInsideWindow && !g_mouseGrabbed) || (osd && osd->flags & OSD_CAPTURE)) ? 0 : g_mouseBits;
 }
 
 controllerinput_t joystick;

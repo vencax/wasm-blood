@@ -216,6 +216,8 @@
         canvas.classList.add('aspect-fill');
         if (btn) btn.textContent = 'Aspect: Fill';
       }
+      if (btn) btn.blur();
+      if (gameStarted) canvas.focus();
     }
 
     function resumeAudio() {
@@ -277,6 +279,8 @@
 
     async function toggleFullscreen() {
       var container = document.getElementById('game-container');
+      var fsBtn = document.getElementById('fs-btn');
+      if (fsBtn) fsBtn.blur();
       var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
       try {
         if (!isFs) {
@@ -296,6 +300,7 @@
       } catch (err) {
         console.warn('Fullscreen toggle failed:', err);
       }
+      if (gameStarted) canvas.focus();
     }
 
     function onPointerLockChange() {
@@ -323,7 +328,16 @@
       canvas.focus();
     }
 
+    canvas.addEventListener('mousedown', function() {
+      canvas.focus();
+      resumeAudio();
+      if (gameStarted && !isPointerLocked) {
+        lockPointer();
+      }
+    });
+
     canvas.addEventListener('click', function() {
+      canvas.focus();
       resumeAudio();
       if (!isPointerLocked) {
         lockPointer();

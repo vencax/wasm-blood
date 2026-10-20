@@ -87,8 +87,10 @@ bool startwin_isopen(void) { return false; }
 // undefine to restrict windowed resolutions to conventional sizes
 #define ANY_WINDOWED_SIZE
 
-// fix for mousewheel
+// fix for mousewheel and short mouse clicks
 int32_t inputchecked = 0;
+static int32_t s_mouseLatchBits = 0;
+static int32_t s_mousePendingReleaseBits = 0;
 
 char quitevent=0, appactive=1, novideo=0;
 
@@ -468,6 +470,9 @@ void sdlayer_sethints()
 #endif
 #if defined SDL_HINT_MOUSE_RELATIVE_SCALING
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SCALING, "0");
+#endif
+#if defined SDL_HINT_MOUSE_AUTO_CAPTURE
+    SDL_SetHint(SDL_HINT_MOUSE_AUTO_CAPTURE, "0");
 #endif
 }
 
@@ -1531,6 +1536,12 @@ static inline char grabmouse_low(char a)
     if (sdl_window)
     {
 #if SDL_MAJOR_VERSION >= 3
+        if (a)
+        {
+            g_mouseInsideWindow = true;
+            if (xres > 0 && yres > 0)
+                SDL_WarpMouseInWindow(sdl_window, xres >> 1, yres >> 1);
+        }
         SDL_SetWindowMouseGrab(sdl_window, a ? true : false);
         return SDL_SetWindowRelativeMouseMode(sdl_window, a ? true : false) ? 0 : -1;
 #else
@@ -1553,7 +1564,11 @@ static inline char grabmouse_low(char a)
 void mouseGrabInput(bool grab)
 {
     if (grab != g_mouseGrabbed)
+    {
         g_mousePos.x = g_mousePos.y = 0;
+        if (!grab)
+            s_mouseLatchBits = s_mousePendingReleaseBits = 0;
+    }
 
     if (appactive && g_mouseEnabled)
     {
@@ -1561,6 +1576,8 @@ void mouseGrabInput(bool grab)
 #if defined(__EMSCRIPTEN__)
         grabmouse_low(grab);
         g_mouseGrabbed = grab;
+        if (grab)
+            g_mouseInsideWindow = true;
 #else
         if ((grab != g_mouseGrabbed) && !grabmouse_low(grab))
             g_mouseGrabbed = grab;
@@ -3084,12 +3101,24 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
                 break;
 
             if (ev->button.down)
+            {
                 g_mouseBits |= (1 << j);
+                s_mouseLatchBits |= (1 << j);
+                s_mousePendingReleaseBits &= ~(1 << j);
+                if (g_mouseCallback)
+                    g_mouseCallback(j+1, true);
+            }
+            else if ((s_mouseLatchBits & (1 << j)) && g_mouseGrabbed)
+            {
+                s_mousePendingReleaseBits |= (1 << j);
+            }
             else
+            {
                 g_mouseBits &= ~(1 << j);
-
-            if (g_mouseCallback)
-                g_mouseCallback(j+1, ev->button.down);
+                s_mousePendingReleaseBits &= ~(1 << j);
+                if (g_mouseCallback)
+                    g_mouseCallback(j+1, false);
+            }
             break;
         }
 #else
@@ -3634,8 +3663,23 @@ int32_t handleevents_pollsdl(void)
 #endif
                 break;
             case SDL_EVENT_WINDOW_MOUSE_ENTER:
+                g_mouseInsideWindow = true;
+                break;
             case SDL_EVENT_WINDOW_MOUSE_LEAVE:
-                g_mouseInsideWindow = (ev.type == SDL_EVENT_WINDOW_MOUSE_ENTER);
+#if defined(__EMSCRIPTEN__)
+                g_mouseInsideWindow = true;
+                if (sdl_window && xres > 0 && yres > 0)
+                    SDL_WarpMouseInWindow(sdl_window, xres >> 1, yres >> 1);
+#else
+                if (g_mouseGrabbed)
+                {
+                    g_mouseInsideWindow = true;
+                    if (sdl_window && xres > 0 && yres > 0)
+                        SDL_WarpMouseInWindow(sdl_window, xres >> 1, yres >> 1);
+                }
+                else
+                    g_mouseInsideWindow = false;
+#endif
                 break;
 
             default:
@@ -4026,10 +4070,18 @@ int32_t handleevents(void)
                 g_mouseCallback(5, 0);
             if (g_mouseBits & 32)
                 g_mouseCallback(6, 0);
+            if (s_mousePendingReleaseBits)
+            {
+                for (int32_t j = 0; j < 8; ++j)
+                    if (s_mousePendingReleaseBits & (1 << j))
+                        g_mouseCallback(j + 1, 0);
+            }
         }
 
         OSD_HandleWheel();
-        g_mouseBits &= ~(16 | 32);
+        g_mouseBits &= ~(16 | 32 | s_mousePendingReleaseBits);
+        s_mousePendingReleaseBits = 0;
+        s_mouseLatchBits = 0;
     }
 
     rv = handleevents_pollsdl();
