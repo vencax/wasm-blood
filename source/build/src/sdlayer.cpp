@@ -1027,9 +1027,43 @@ error:
 static int numjoysticks;
 #endif
 
+#ifdef __EMSCRIPTEN__
+static bool s_wasmGamepadConnected = false;
+static char s_wasmGamepadName[128] = "Standard Web Gamepad";
+
+EM_JS(void, wasm_js_gamepad_rumble, (int low, int high, int durationMs), {
+    if (window.NotBloodGamepad && window.NotBloodGamepad.rumble) {
+        window.NotBloodGamepad.rumble(low, high, durationMs);
+    }
+});
+#endif
+
 void joyScanDevices()
 {
     inputdevices &= ~DEV_JOYSTICK;
+
+#ifdef __EMSCRIPTEN__
+    if (s_wasmGamepadConnected)
+    {
+        VLOG_F(LOG_INPUT, "Using browser Gamepad API controller: %s.", s_wasmGamepadName);
+
+        joystick.flags            = JOY_RUMBLE;
+        joystick.numBalls         = 0;
+        joystick.numHats          = 0;
+        joystick.numAxes          = 6;
+        joystick.numButtons       = 15;
+        joystick.validButtons     = UINT32_MAX;
+        joystick.isGameController = 1;
+        joystick.hasRumble        = 1;
+
+        Xfree(joystick.pAxis);
+        joystick.pAxis = (int32_t *)Xcalloc(joystick.numAxes, sizeof(int32_t));
+        DO_FREE_AND_NULL(joystick.pHat);
+
+        inputdevices |= DEV_JOYSTICK;
+        return;
+    }
+#endif
 
 #if SDL_MAJOR_VERSION >= 3
     if (gamepad)
@@ -1242,6 +1276,41 @@ void joyScanDevices()
     }
 #endif
 }
+
+#ifdef __EMSCRIPTEN__
+extern "C" {
+EMSCRIPTEN_KEEPALIVE void wasm_gamepad_update(int connected, const char *name, int buttonsMask,
+                                              int a0, int a1, int a2, int a3, int a4, int a5)
+{
+    bool isConn = (connected != 0);
+    if (isConn != s_wasmGamepadConnected)
+    {
+        s_wasmGamepadConnected = isConn;
+        if (name && name[0])
+            Bstrncpyz(s_wasmGamepadName, name, sizeof(s_wasmGamepadName));
+        if (g_controllerHotplugCallback)
+            g_controllerHotplugCallback();
+        else
+            joyScanDevices();
+    }
+    if (!s_wasmGamepadConnected)
+    {
+        joystick.bits = 0;
+        return;
+    }
+    joystick.bits = buttonsMask;
+    if (joystick.pAxis && joystick.numAxes >= 6)
+    {
+        joystick.pAxis[0] = a0;
+        joystick.pAxis[1] = a1;
+        joystick.pAxis[2] = a2;
+        joystick.pAxis[3] = a3;
+        joystick.pAxis[4] = a4;
+        joystick.pAxis[5] = a5;
+    }
+}
+}
+#endif
 
 //
 // initinput() -- init input system
@@ -3223,10 +3292,18 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
 #if SDL_MAJOR_VERSION >= 3
         case SDL_EVENT_GAMEPAD_ADDED:
         case SDL_EVENT_GAMEPAD_REMOVED:
+#ifdef __EMSCRIPTEN__
+            if (s_wasmGamepadConnected)
+                break;
+#endif
             if (g_controllerHotplugCallback)
                 g_controllerHotplugCallback();
             break;
         case SDL_EVENT_JOYSTICK_AXIS_MOTION:
+#ifdef __EMSCRIPTEN__
+            if (s_wasmGamepadConnected)
+                break;
+#endif
             if (joystick.isGameController)
                 break;
             if (appactive && ev->jaxis.axis < joystick.numAxes)
@@ -3235,6 +3312,10 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
             }
             break;
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+#ifdef __EMSCRIPTEN__
+            if (s_wasmGamepadConnected)
+                break;
+#endif
             if (appactive && ev->gaxis.axis < joystick.numAxes)
             {
                 joystick.pAxis[ev->gaxis.axis] = ev->gaxis.value;
@@ -3242,6 +3323,10 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
             break;
         case SDL_EVENT_JOYSTICK_HAT_MOTION:
         {
+#ifdef __EMSCRIPTEN__
+            if (s_wasmGamepadConnected)
+                break;
+#endif
             int32_t hatvals[16] = {
                 -1,     // centre
                 0,      // up 1
@@ -3266,6 +3351,10 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
         }
         case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
         case SDL_EVENT_JOYSTICK_BUTTON_UP:
+#ifdef __EMSCRIPTEN__
+            if (s_wasmGamepadConnected)
+                break;
+#endif
             if (joystick.isGameController)
                 break;
             if (appactive && ev->jbutton.button < joystick.numButtons)
@@ -3278,6 +3367,10 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         case SDL_EVENT_GAMEPAD_BUTTON_UP:
+#ifdef __EMSCRIPTEN__
+            if (s_wasmGamepadConnected)
+                break;
+#endif
             if (appactive && ev->gbutton.button < joystick.numButtons)
             {
                 if (ev->gbutton.down)
@@ -3995,6 +4088,13 @@ int32_t handleevents(void)
     {
         auto dorumble = [](uint16_t const low, uint16_t const high, uint32_t const time)
         {
+#ifdef __EMSCRIPTEN__
+            if (s_wasmGamepadConnected)
+            {
+                wasm_js_gamepad_rumble(low, high, time);
+                return;
+            }
+#endif
             if (joystick.isGameController)
                 SDL_RumbleGamepad(gamepad, low, high, time);
             else

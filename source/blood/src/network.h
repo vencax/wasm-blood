@@ -182,3 +182,6 @@ void netPlayerQuit(int nPlayer);
 void netUpdate(void);
 void netDeinitialize(void);
 void netBroadcastNewGame(void);
+#ifdef __EMSCRIPTEN__
+void netCheckPendingWebAction(void);
+#endif

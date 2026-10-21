@@ -4564,10 +4564,18 @@ void SetupNetworkJoinMenu(CGameMenuItemChain *pItem)
 void NetworkHostGame(CGameMenuItemChain *pItem)
 {
     UNREFERENCED_PARAMETER(pItem);
+    if (gDemo.bPlaying)
+        gDemo.Close();
     sndStopSong();
     FX_StopAllSounds();
     UpdateDacs(0, true);
     gNetPlayers = itemNetworkHostPlayerNum.nValue;
+#ifdef __EMSCRIPTEN__
+    if (zNetPortBuffer[0] && Bstrcasecmp(zNetPortBuffer, "23513") != 0)
+        Bstrncpyz(gNetAddress, zNetPortBuffer, sizeof(gNetAddress));
+    else
+        gNetAddress[0] = '\0';
+#endif
     gNetPort = strtoul(zNetPortBuffer, NULL, 10);
     if (!gNetPort)
         gNetPort = kNetDefaultPort;
@@ -4580,6 +4588,8 @@ void NetworkHostGame(CGameMenuItemChain *pItem)
 void NetworkJoinGame(CGameMenuItemChain *pItem)
 {
     UNREFERENCED_PARAMETER(pItem);
+    if (gDemo.bPlaying)
+        gDemo.Close();
     sndStopSong();
     FX_StopAllSounds();
     UpdateDacs(0, true);

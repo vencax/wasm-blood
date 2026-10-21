@@ -445,7 +445,7 @@ void CONFIG_SetDefaults(void)
 #endif
 
     gSetup.usejoystick = 1;
-    gSetup.joystickrumble = 0;
+    gSetup.joystickrumble = 1;
 
     gSetup.forcesetup       = 1;
     gSetup.noautoload       = 1;
@@ -568,7 +568,7 @@ void CONFIG_SetDefaults(void)
     gTurnSpeed = 92;
     gTurnAcceleration = 1;
     gCenterViewOnDrop = 0;
-    gTargetAimAssist = 0;
+    gTargetAimAssist = 1;
     gRadialMenuToggle = 0;
     gRadialMenuPosition = 240;
     gRadialMenuDimBackground = 1;

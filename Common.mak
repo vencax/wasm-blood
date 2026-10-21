@@ -421,7 +421,7 @@ else ifeq ($(PLATFORM),EMSCRIPTEN)
     override USE_OPENGL := 0
     override NOASM := 1
     override HAVE_GTK2 := 0
-    override NETCODE := 0
+    override NETCODE := 1
     override HAVE_VORBIS := 1
     override HAVE_FLAC := 0
     override STARTUP_WINDOW := 0
@@ -986,8 +986,8 @@ ifeq ($(RENDERTYPE),SDL)
         COMPILERFLAGS += -sUSE_SDL=3 -fwrapv
         LINKERFLAGS += -sUSE_SDL=3 -sALLOW_MEMORY_GROWTH=1 -sASYNCIFY -sEXIT_RUNTIME=1 -lidbfs.js
         LINKERFLAGS += -sSTACK_SIZE=16MB -sINITIAL_MEMORY=256MB -sASYNCIFY_STACK_SIZE=16777216
-        LINKERFLAGS += -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain,ccall,cwrap
-        LINKERFLAGS += -sEXPORTED_FUNCTIONS=_main,_malloc,_free
+        LINKERFLAGS += -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain,ccall,cwrap,UTF8ToString,stringToUTF8,HEAPU8
+        LINKERFLAGS += -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_wasm_net_host,_wasm_net_join,_wasm_net_start_now,_wasm_net_disconnect,_wasm_net_on_event,_wasm_net_on_packet,_wasm_gamepad_update
         ifneq (0,$(EM_SINGLE_FILE))
             LINKERFLAGS += -sSINGLE_FILE=1 --shell-file platform/emscripten/shell.html
             ifneq ($(strip $(GAME_DATA_DIR)),)

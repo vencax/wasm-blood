@@ -521,6 +521,11 @@ bool CDemo::SetupPlayback(const char *pzFile)
 
 void CDemo::ProcessKeys(void)
 {
+#ifdef __EMSCRIPTEN__
+    netCheckPendingWebAction();
+    if (gQuitGame)
+        return;
+#endif
     switch (gInputMode)
     {
     case INPUT_MODE_1:

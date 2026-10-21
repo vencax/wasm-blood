@@ -463,7 +463,9 @@ blood_cflags := -I$(blood_src)
 blood_game_deps := audiolib mact libsmackerdec
 
 ifneq (0,$(NETCODE))
-    blood_game_deps += enet
+    ifneq ($(PLATFORM),EMSCRIPTEN)
+        blood_game_deps += enet
+    endif
 endif
 
 blood_game := notblood

@@ -183,19 +183,31 @@ Shareware assets (Episode 1) are automatically fetched and unpacked during the b
   make blood PLATFORM=EMSCRIPTEN EM_SINGLE_FILE=1
   ```
 
-### 3. Running Locally
+### 3. Running Locally (Single-Player & Multiplayer Relay)
 
-Serve the workspace directory with any local HTTP server:
+Start the built-in all-in-one HTTP & WebSocket Multiplayer Relay server (requires only standard Python 3):
 
 ```bash
-python3 -m http.server 8080
+python3 tools/ws_relay.py --port 8080
 ```
+
+*(Alternatively, for single-player only, any static server such as `python3 -m http.server 8080` also works).*
 
 Open your browser at:
 - **`http://localhost:8080/`** (multi-file web launcher)
 - or **`http://localhost:8080/notblood.html`** (single-file bundle)
 
 Click the canvas to lock the mouse and begin playing Episode 1.
+
+### 4. Bloodbath Multiplayer & PC Gamepad Support
+
+- **Browser-Based Bloodbath (Multiplayer)**:
+  - Click **Bloodbath (MP)** in the top bar (or navigate to **Multiplayer** in the in-game Blood menu) to host or join a room over the `/ws` WebSocket relay.
+  - **Invite Links**: Click **Copy Invite Link (`?room=CODE`)** to share a direct join URL; opening a `?room=CODE` link automatically connects to that lobby on launch.
+  - **Early Match Start**: Once at least 2 players are connected in the waiting room, the host can press `Enter` / `Space` / Gamepad `Start` or click **Start Match Now** in the top bar to lock the room and start immediately without waiting for all slots to fill.
+- **PC Gamepad API Support**:
+  - Plug-and-play support for Xbox, PlayStation (DualShock/DualSense), and standard PC controllers via the W3C Gamepad API.
+  - Enabled by default: **Radial Weapon Wheel** (hold `Y` / `Triangle`), **Target Aim Assist**, **Dual-Rumble Haptics** (`vibrationActuator`), and **Left Analog Stick** menu navigation.
 
 ---
 
@@ -223,9 +235,8 @@ Click the canvas to lock the mouse and begin playing Episode 1.
 - [ ] Optimize WebGL texture uploads and palette transitions.
 
 ### Phase 4: Extended Features & Multiplayer
-- [ ] Implement browser-based **Bloodbath (Multiplayer)** using NotBlood's enhanced multiplayer logic over WebRTC data channels or WebSocket relay servers.
-- [ ] Add touch controls and virtual joysticks for mobile and tablet browsers.
-- [ ] Add Gamepad API support for standard game controllers.
+- [x] Implement browser-based **Bloodbath (Multiplayer)** using NotBlood's enhanced multiplayer logic over WebSocket relay servers (`tools/ws_relay.py`).
+- [x] Add PC Gamepad API support for standard game controllers (with Radial Weapon Wheel, Aim Assist, and Dual-Rumble Haptics).
 
 ---
 

@@ -2316,6 +2316,11 @@ RESTART:
     LOG_F(INFO, "Initialization complete. Entering main loop.");
     while (!gQuitGame)
     {
+#ifdef __EMSCRIPTEN__
+        netCheckPendingWebAction();
+        if (gQuitGame)
+            break;
+#endif
         bool bDraw;
         if (gGameStarted)
         {

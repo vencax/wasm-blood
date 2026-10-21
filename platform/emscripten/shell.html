@@ -117,9 +117,10 @@
       display: flex;
       gap: 8px;
       z-index: 20;
+      align-items: center;
     }
     .top-btn {
-      background: rgba(30, 30, 30, 0.7);
+      background: rgba(30, 30, 30, 0.75);
       color: #ccc;
       border: 1px solid #555;
       border-radius: 4px;
@@ -132,6 +133,37 @@
       background: rgba(80, 20, 20, 0.9);
       color: #fff;
       border-color: #ff4d4d;
+    }
+    .top-btn.active-badge {
+      background: rgba(120, 15, 15, 0.9);
+      color: #fff;
+      border-color: #ff4d4d;
+    }
+    .top-btn.start-now-btn {
+      display: none;
+      background: #b8860b;
+      color: #fff;
+      border-color: #ffd700;
+      font-weight: bold;
+      animation: pulse-gold 1.4s infinite;
+    }
+    @keyframes pulse-gold {
+      0%, 100% { box-shadow: 0 0 6px rgba(255, 215, 0, 0.4); }
+      50% { box-shadow: 0 0 14px rgba(255, 215, 0, 0.9); }
+    }
+    #gp-badge {
+      background: rgba(25, 25, 25, 0.75);
+      color: #777;
+      border: 1px solid #444;
+      border-radius: 4px;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      user-select: none;
+    }
+    #gp-badge.connected {
+      color: #ffb703;
+      border-color: #ffb703;
+      background: rgba(50, 35, 5, 0.85);
     }
     #save-toast {
       position: absolute;
@@ -149,22 +181,241 @@
       opacity: 0;
       transform: translateY(8px);
       transition: opacity 0.3s, transform 0.3s;
-      z-index: 30;
+      z-index: 40;
     }
     #save-toast.show {
       opacity: 1;
       transform: translateY(0);
+    }
+
+    /* Multiplayer Lobby Modal */
+    #mp-modal {
+      position: absolute;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(5, 2, 2, 0.85);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 35;
+    }
+    #mp-modal.open { display: flex; }
+    .mp-dialog {
+      width: 520px;
+      max-width: 94vw;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #140a0a;
+      border: 1px solid #8b0000;
+      border-radius: 6px;
+      padding: 20px 24px;
+      box-shadow: 0 0 30px rgba(180, 0, 0, 0.45);
+    }
+    .mp-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #3a1515;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+    .mp-header h2 {
+      color: #e52521;
+      font-size: 1.35rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    .mp-close-btn {
+      background: transparent;
+      border: 1px solid #555;
+      color: #aaa;
+      border-radius: 4px;
+      padding: 4px 10px;
+      cursor: pointer;
+    }
+    .mp-close-btn:hover { color: #fff; border-color: #ff4d4d; }
+    .mp-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+    .mp-field {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      gap: 4px;
+    }
+    .mp-field label {
+      font-size: 0.78rem;
+      color: #aaa;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .mp-field input, .mp-field select {
+      background: #0d0606;
+      border: 1px solid #4a2020;
+      color: #eee;
+      padding: 8px 10px;
+      border-radius: 4px;
+      font-size: 0.9rem;
+      font-family: monospace;
+    }
+    .mp-field input:focus, .mp-field select:focus {
+      outline: none;
+      border-color: #e52521;
+    }
+    .mp-section {
+      background: rgba(25, 10, 10, 0.75);
+      border: 1px solid #331414;
+      border-radius: 5px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .mp-section h3 {
+      font-size: 0.95rem;
+      color: #ffb703;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .mp-action-btn {
+      background: #8b0000;
+      color: #fff;
+      border: 1px solid #ff4d4d;
+      border-radius: 4px;
+      padding: 8px 14px;
+      font-size: 0.88rem;
+      font-weight: bold;
+      cursor: pointer;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .mp-action-btn:hover { background: #b30000; }
+    .mp-action-btn.secondary {
+      background: #282020;
+      border-color: #666;
+      color: #ddd;
+    }
+    .mp-action-btn.secondary:hover {
+      background: #3d2b2b;
+      border-color: #aaa;
+    }
+    #mp-room-list {
+      max-height: 120px;
+      overflow-y: auto;
+      border: 1px solid #2b1212;
+      border-radius: 4px;
+      padding: 6px;
+      background: #0a0505;
+      font-size: 0.85rem;
+    }
+    .mp-room-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      border-bottom: 1px solid #221010;
+    }
+    .mp-room-item:last-child { border-bottom: none; }
+    .mp-room-code {
+      font-family: monospace;
+      color: #ffb703;
+      font-weight: bold;
+    }
+    .mp-status-bar {
+      font-family: monospace;
+      font-size: 0.82rem;
+      color: #ccc;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 6px;
     }
   </style>
 </head>
 <body>
   <div id="game-container">
     <div id="top-bar">
+      <div id="gp-badge" title="PC Gamepad Status (Standard Gamepad API)">&#127918; No Pad</div>
+      <button id="mp-start-now-btn" class="top-btn start-now-btn" onclick="NotBloodNet.triggerEarlyStart()" title="Start Bloodbath Match Immediately with Connected Players">Start Match Now</button>
+      <button id="mp-btn" class="top-btn" onclick="NotBloodNet.toggleModal()" title="Open Bloodbath Multiplayer Lobby">Bloodbath (MP)</button>
       <button id="aspect-btn" class="top-btn" onclick="toggleAspectRatio()" title="Toggle Aspect Ratio">Aspect: 4:3</button>
       <button id="fs-btn" class="top-btn" onclick="toggleFullscreen()" title="Toggle Fullscreen">Fullscreen</button>
     </div>
     <canvas id="canvas" class="aspect-4-3" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
     <div id="save-toast">Game saved to browser storage</div>
+
+    <!-- Bloodbath Multiplayer Lobby Modal -->
+    <div id="mp-modal">
+      <div class="mp-dialog">
+        <div class="mp-header">
+          <h2>Bloodbath Multiplayer Lobby</h2>
+          <button class="mp-close-btn" onclick="NotBloodNet.closeModal()">ESC / Close</button>
+        </div>
+
+        <div class="mp-row">
+          <div class="mp-field" style="flex: 2;">
+            <label for="mp-relay-url">WebSocket Relay URL</label>
+            <input id="mp-relay-url" type="text" placeholder="ws://localhost:8080/ws">
+          </div>
+          <div class="mp-field" style="flex: 1;">
+            <label for="mp-player-name">Player Name</label>
+            <input id="mp-player-name" type="text" maxlength="15" value="Caleb">
+          </div>
+        </div>
+
+        <div class="mp-section">
+          <h3>Host a Bloodbath Room</h3>
+          <div class="mp-row">
+            <div class="mp-field">
+              <label for="mp-host-room">Room Code</label>
+              <input id="mp-host-room" type="text" maxlength="12" placeholder="Auto (e.g. CRYPT)">
+            </div>
+            <div class="mp-field" style="max-width: 120px;">
+              <label for="mp-max-players">Max Players</label>
+              <select id="mp-max-players">
+                <option value="2">2 Players</option>
+                <option value="3">3 Players</option>
+                <option value="4" selected>4 Players</option>
+                <option value="6">6 Players</option>
+                <option value="8">8 Players</option>
+              </select>
+            </div>
+          </div>
+          <div class="mp-row" style="margin-bottom: 0;">
+            <button class="mp-action-btn" onclick="NotBloodNet.uiHostGame()">Host Bloodbath</button>
+            <button class="mp-action-btn secondary" onclick="NotBloodNet.copyInviteLink()">Copy Invite Link (?room=...)</button>
+          </div>
+        </div>
+
+        <div class="mp-section">
+          <h3>Join a Bloodbath Room</h3>
+          <div class="mp-row">
+            <div class="mp-field">
+              <label for="mp-join-room">Room Code</label>
+              <input id="mp-join-room" type="text" maxlength="16" placeholder="Enter Room Code (e.g. CRYPT)">
+            </div>
+            <button class="mp-action-btn" style="align-self: flex-end;" onclick="NotBloodNet.uiJoinGame()">Join Room</button>
+          </div>
+          <div class="mp-row" style="justify-content: space-between; margin-bottom: 6px;">
+            <span style="font-size: 0.78rem; color: #aaa; text-transform: uppercase;">Active Open Rooms on Relay</span>
+            <button class="mp-action-btn secondary" style="padding: 3px 8px; font-size: 0.75rem;" onclick="NotBloodNet.refreshRoomList()">Refresh</button>
+          </div>
+          <div id="mp-room-list">
+            <div style="color: #666; padding: 4px;">Click Refresh to list open lobbies...</div>
+          </div>
+        </div>
+
+        <div class="mp-status-bar">
+          <span id="mp-modal-status">Status: Single Player</span>
+          <div style="display: flex; gap: 8px;">
+            <button id="mp-modal-start-btn" class="mp-action-btn" style="display: none; background: #b8860b; border-color: #ffd700;" onclick="NotBloodNet.triggerEarlyStart()">Start Match Now</button>
+            <button id="mp-modal-disc-btn" class="mp-action-btn secondary" style="display: none;" onclick="NotBloodNet.uiDisconnect()">Disconnect</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div id="overlay">
       <h1>NotBlood</h1>
       <p>Blood (1997) &bull; WebAssembly Port</p>
@@ -174,9 +425,9 @@
       </div>
       <button id="click-to-play-btn" onclick="startGame()">Click to Enter the Crypt</button>
       <div class="controls-hint">
-        WASD to Move &bull; Mouse to Aim & Shoot &bull; Space to Open/Use &bull; Esc for Menu<br>
-        Right-Click for Alt-Fire &bull; Mouse Wheel for Weapons<br>
-        Click locks mouse cursor (Pointer Lock)
+        WASD to Move &bull; Mouse to Aim &amp; Shoot &bull; Space/E to Open/Use &bull; Esc for Menu<br>
+        Right-Click for Alt-Fire &bull; Mouse Wheel for Weapons &bull; Bloodbath (MP) in Top Bar<br>
+        PC Gamepad Supported (Hold Y for Radial Weapon Wheel &bull; LT/RT Fire &bull; Dual-Rumble)
       </div>
     </div>
   </div>
@@ -193,6 +444,7 @@
     var gameStarted = false;
     var isPointerLocked = false;
     var isAspect43 = true;
+    var pendingInviteRoom = new URLSearchParams(window.location.search).get('room') || '';
 
     function showToast(msg) {
       if (!saveToast) return;
@@ -201,7 +453,7 @@
       if (showToast.timer) clearTimeout(showToast.timer);
       showToast.timer = setTimeout(function() {
         saveToast.classList.remove('show');
-      }, 2500);
+      }, 2800);
     }
 
     function toggleAspectRatio() {
@@ -230,6 +482,7 @@
     }
 
     function lockPointer() {
+      if (document.getElementById('mp-modal').classList.contains('open')) return;
       if (canvas.requestPointerLock) {
         canvas.requestPointerLock();
       } else if (canvas.mozRequestPointerLock) {
@@ -323,12 +576,20 @@
     function startGame() {
       gameStarted = true;
       resumeAudio();
-      lockPointer();
       overlay.classList.add('hidden');
+      lockPointer();
       canvas.focus();
+      if (pendingInviteRoom) {
+        var roomToJoin = pendingInviteRoom;
+        pendingInviteRoom = '';
+        setTimeout(function() {
+          NotBloodNet.uiJoinGame(roomToJoin);
+        }, 250);
+      }
     }
 
     canvas.addEventListener('mousedown', function() {
+      if (document.getElementById('mp-modal').classList.contains('open')) return;
       canvas.focus();
       resumeAudio();
       if (gameStarted && !isPointerLocked) {
@@ -337,6 +598,7 @@
     });
 
     canvas.addEventListener('click', function() {
+      if (document.getElementById('mp-modal').classList.contains('open')) return;
       canvas.focus();
       resumeAudio();
       if (!isPointerLocked) {
@@ -351,6 +613,562 @@
       e.preventDefault();
       return false;
     });
+
+    /* =========================================================================
+       Bloodbath WebSocket Multiplayer Bridge (window.NotBloodNet)
+       ========================================================================= */
+    var NotBloodNet = (function() {
+      var ws = null;
+      var currentRoom = '';
+      var currentMode = 0; // 0=none, 1=hosting-waiting, 2=in-match, 3=client-waiting
+      var defaultWsProto = (window.location.protocol === 'https:') ? 'wss://' : 'ws://';
+      var defaultWsHost = window.location.host || 'localhost:8080';
+      var defaultRelayUrl = defaultWsProto + defaultWsHost + '/ws';
+
+      var relayInput = document.getElementById('mp-relay-url');
+      var nameInput = document.getElementById('mp-player-name');
+      var hostRoomInput = document.getElementById('mp-host-room');
+      var joinRoomInput = document.getElementById('mp-join-room');
+      var maxPlayersSelect = document.getElementById('mp-max-players');
+      var modal = document.getElementById('mp-modal');
+      var mpBtn = document.getElementById('mp-btn');
+      var startNowBtn = document.getElementById('mp-start-now-btn');
+      var modalStartBtn = document.getElementById('mp-modal-start-btn');
+      var modalDiscBtn = document.getElementById('mp-modal-disc-btn');
+      var modalStatus = document.getElementById('mp-modal-status');
+      var roomListElem = document.getElementById('mp-room-list');
+
+      if (relayInput) {
+        relayInput.value = localStorage.getItem('notblood_relay_url') || defaultRelayUrl;
+      }
+      if (nameInput) {
+        nameInput.value = localStorage.getItem('notblood_player_name') || 'Caleb';
+      }
+      if (pendingInviteRoom && joinRoomInput) {
+        joinRoomInput.value = pendingInviteRoom.toUpperCase();
+        if (playBtn) {
+          playBtn.textContent = 'Click to Join Bloodbath Room [' + pendingInviteRoom.toUpperCase() + ']';
+        }
+      }
+
+      function getRelayUrl() {
+        var url = (relayInput && relayInput.value.trim()) ? relayInput.value.trim() : defaultRelayUrl;
+        localStorage.setItem('notblood_relay_url', url);
+        return url;
+      }
+
+      function getPlayerName() {
+        var name = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : 'Caleb';
+        localStorage.setItem('notblood_player_name', name);
+        return name;
+      }
+
+      function sendEngineEvent(type, peerId, infoStr) {
+        if (typeof Module === 'undefined' || !Module._wasm_net_on_event) return;
+        var str = infoStr || '';
+        var len = lengthBytesUTF8(str) + 1;
+        var ptr = Module._malloc(len);
+        stringToUTF8(str, ptr, len);
+        Module._wasm_net_on_event(type, peerId || 0, ptr);
+        Module._free(ptr);
+      }
+
+      function sendEnginePacket(sourcePeerId, channelId, payloadUint8) {
+        if (typeof Module === 'undefined' || !Module._wasm_net_on_packet) return;
+        var len = payloadUint8.byteLength;
+        if (len <= 0) return;
+        var ptr = Module._malloc(len);
+        Module.HEAPU8.set(payloadUint8, ptr);
+        Module._wasm_net_on_packet(sourcePeerId, channelId, ptr, len);
+        Module._free(ptr);
+      }
+
+      function closeSocket() {
+        if (ws) {
+          ws.onopen = null;
+          ws.onmessage = null;
+          ws.onerror = null;
+          ws.onclose = null;
+          try { ws.close(); } catch (e) {}
+          ws = null;
+        }
+      }
+
+      function connectAndRun(onOpenCallback) {
+        closeSocket();
+        var url = getRelayUrl();
+        try {
+          ws = new WebSocket(url);
+          ws.binaryType = 'arraybuffer';
+        } catch (err) {
+          showToast('Invalid WebSocket URL: ' + url);
+          sendEngineEvent(4, 0, 'Invalid WebSocket URL');
+          return;
+        }
+
+        ws.onopen = function() {
+          if (onOpenCallback) onOpenCallback(ws);
+        };
+
+        ws.onmessage = function(ev) {
+          if (typeof ev.data === 'string') {
+            var msg;
+            try { msg = JSON.parse(ev.data); } catch (e) { return; }
+            if (msg.type === 'hosted') {
+              currentRoom = msg.room || '';
+              if (hostRoomInput) hostRoomInput.value = currentRoom;
+              showToast('Hosting Bloodbath Room: ' + currentRoom);
+              sendEngineEvent(1, 0, currentRoom);
+            } else if (msg.type === 'joined') {
+              currentRoom = msg.room || '';
+              showToast('Joined Bloodbath Room: ' + currentRoom);
+              sendEngineEvent(1, msg.peerId || 1, currentRoom);
+            } else if (msg.type === 'peer_connect') {
+              showToast((msg.playerName || 'Player') + ' joined room (' + msg.players + '/' + msg.maxPlayers + ')');
+              sendEngineEvent(2, msg.peerId || 1, msg.playerName || '');
+            } else if (msg.type === 'peer_disconnect') {
+              showToast('Player ' + msg.peerId + ' left the room');
+              sendEngineEvent(3, msg.peerId || 1, '');
+            } else if (msg.type === 'host_disconnect') {
+              showToast('Host closed the Bloodbath room');
+              sendEngineEvent(3, 0, 'Host disconnected');
+            } else if (msg.type === 'error') {
+              showToast('Multiplayer Error: ' + (msg.message || 'Unknown error'));
+              sendEngineEvent(4, 0, msg.message || 'Relay error');
+            } else if (msg.type === 'room_list') {
+              renderRoomList(msg.rooms || []);
+            }
+          } else if (ev.data instanceof ArrayBuffer) {
+            var view = new Uint8Array(ev.data);
+            if (view.byteLength >= 2) {
+              var sourcePeer = view[0];
+              var channel = view[1];
+              var payload = view.subarray(2);
+              sendEnginePacket(sourcePeer, channel, payload);
+            }
+          }
+        };
+
+        ws.onerror = function() {
+          showToast('Cannot connect to Relay (' + url + '). Run: python3 tools/ws_relay.py');
+          sendEngineEvent(4, 0, 'WebSocket connection failed');
+        };
+
+        ws.onclose = function() {
+          if (currentMode !== 0) {
+            sendEngineEvent(3, 0, 'Connection closed');
+          }
+        };
+      }
+
+      function renderRoomList(rooms) {
+        if (!roomListElem) return;
+        if (!rooms.length) {
+          roomListElem.innerHTML = '<div style="color: #777; padding: 4px;">No waiting rooms found. Host one above!</div>';
+          return;
+        }
+        roomListElem.innerHTML = '';
+        rooms.forEach(function(r) {
+          var row = document.createElement('div');
+          row.className = 'mp-room-item';
+          row.innerHTML =
+            '<div><span class="mp-room-code">' + r.room + '</span> &bull; Host: ' +
+            (r.hostName || 'Caleb') + ' (' + r.players + '/' + r.maxPlayers + ')</div>';
+          var btn = document.createElement('button');
+          btn.className = 'mp-action-btn';
+          btn.style.padding = '4px 10px';
+          btn.style.fontSize = '0.78rem';
+          btn.textContent = 'Join';
+          btn.onclick = function() {
+            if (joinRoomInput) joinRoomInput.value = r.room;
+            uiJoinGame(r.room);
+          };
+          row.appendChild(btn);
+          roomListElem.appendChild(row);
+        });
+      }
+
+      function hostFromEngine(room, port, maxPlayers, playerName) {
+        var desiredRoom = (room && room.trim()) ? room.trim() : (hostRoomInput ? hostRoomInput.value.trim() : '');
+        connectAndRun(function(sock) {
+          sock.send(JSON.stringify({
+            type: 'host',
+            room: desiredRoom,
+            maxPlayers: maxPlayers || 4,
+            playerName: playerName || getPlayerName()
+          }));
+        });
+      }
+
+      function joinFromEngine(address, port, playerName) {
+        var targetRoom = (address && address.trim()) ? address.trim() : '';
+        if (targetRoom.indexOf('ws://') === 0 || targetRoom.indexOf('wss://') === 0) {
+          if (relayInput) relayInput.value = targetRoom;
+          targetRoom = String(port || 23513);
+        }
+        connectAndRun(function(sock) {
+          sock.send(JSON.stringify({
+            type: 'join',
+            room: targetRoom,
+            playerName: playerName || getPlayerName()
+          }));
+        });
+      }
+
+      function lockRoom() {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'lock_room' }));
+        }
+      }
+
+      function sendPacket(targetPeerId, channelId, dataPtr, len) {
+        if (!ws || ws.readyState !== WebSocket.OPEN || len <= 0) return;
+        var frame = new Uint8Array(len + 2);
+        frame[0] = targetPeerId & 0xFF;
+        frame[1] = channelId & 0xFF;
+        frame.set(Module.HEAPU8.subarray(dataPtr, dataPtr + len), 2);
+        ws.send(frame.buffer);
+      }
+
+      function disconnectFromEngine() {
+        closeSocket();
+        currentRoom = '';
+        updateEngineStatus(0, '', 1, 1);
+      }
+
+      function updateEngineStatus(mode, room, players, maxPlayers) {
+        currentMode = mode;
+        if (room) currentRoom = room;
+        if (mpBtn) {
+          if (mode === 1) {
+            mpBtn.textContent = 'Room ' + currentRoom + ' (' + players + '/' + maxPlayers + ')';
+            mpBtn.classList.add('active-badge');
+          } else if (mode === 2) {
+            mpBtn.textContent = 'Bloodbath: ' + currentRoom + ' (' + players + 'P)';
+            mpBtn.classList.add('active-badge');
+          } else if (mode === 3) {
+            mpBtn.textContent = 'Joining ' + currentRoom + '...';
+            mpBtn.classList.add('active-badge');
+          } else {
+            mpBtn.textContent = 'Bloodbath (MP)';
+            mpBtn.classList.remove('active-badge');
+          }
+        }
+        var canEarlyStart = (mode === 1 && players >= 2);
+        if (startNowBtn) startNowBtn.style.display = canEarlyStart ? 'inline-block' : 'none';
+        if (modalStartBtn) modalStartBtn.style.display = canEarlyStart ? 'inline-block' : 'none';
+        if (modalDiscBtn) modalDiscBtn.style.display = (mode !== 0) ? 'inline-block' : 'none';
+        if (modalStatus) {
+          if (mode === 1) {
+            modalStatus.textContent = 'Hosting Room [' + currentRoom + '] • Waiting (' + players + '/' + maxPlayers + ')';
+          } else if (mode === 2) {
+            modalStatus.textContent = 'In Bloodbath Match • Room [' + currentRoom + '] (' + players + ' players)';
+          } else if (mode === 3) {
+            modalStatus.textContent = 'Connected to Room [' + currentRoom + '] • Waiting for host...';
+          } else {
+            modalStatus.textContent = 'Status: Single Player';
+          }
+        }
+      }
+
+      function callWasmStrIntStr(fnName, s1, num, s2) {
+        if (typeof Module === 'undefined' || !Module[fnName]) return;
+        var l1 = lengthBytesUTF8(s1) + 1;
+        var p1 = Module._malloc(l1);
+        stringToUTF8(s1, p1, l1);
+        var l2 = lengthBytesUTF8(s2) + 1;
+        var p2 = Module._malloc(l2);
+        stringToUTF8(s2, p2, l2);
+        Module[fnName](p1, num, p2);
+        Module._free(p1);
+        Module._free(p2);
+      }
+
+      function callWasmStrStr(fnName, s1, s2) {
+        if (typeof Module === 'undefined' || !Module[fnName]) return;
+        var l1 = lengthBytesUTF8(s1) + 1;
+        var p1 = Module._malloc(l1);
+        stringToUTF8(s1, p1, l1);
+        var l2 = lengthBytesUTF8(s2) + 1;
+        var p2 = Module._malloc(l2);
+        stringToUTF8(s2, p2, l2);
+        Module[fnName](p1, p2);
+        Module._free(p1);
+        Module._free(p2);
+      }
+
+      function uiHostGame() {
+        var room = hostRoomInput ? hostRoomInput.value.trim().toUpperCase() : '';
+        var maxP = maxPlayersSelect ? parseInt(maxPlayersSelect.value, 10) : 4;
+        var pName = getPlayerName();
+        getRelayUrl();
+        closeModal();
+        if (!gameStarted) startGame();
+        callWasmStrIntStr('_wasm_net_host', room, maxP, pName);
+      }
+
+      function uiJoinGame(explicitRoom) {
+        var room = explicitRoom || (joinRoomInput ? joinRoomInput.value.trim().toUpperCase() : '');
+        if (!room) {
+          showToast('Please enter a Room Code to join');
+          return;
+        }
+        var pName = getPlayerName();
+        getRelayUrl();
+        closeModal();
+        if (!gameStarted) startGame();
+        callWasmStrStr('_wasm_net_join', room, pName);
+      }
+
+      function uiDisconnect() {
+        if (typeof Module !== 'undefined' && Module._wasm_net_disconnect) {
+          Module._wasm_net_disconnect();
+        }
+        closeSocket();
+        updateEngineStatus(0, '', 1, 1);
+        showToast('Disconnected from multiplayer session');
+      }
+
+      function triggerEarlyStart() {
+        if (typeof Module !== 'undefined' && Module._wasm_net_start_now) {
+          Module._wasm_net_start_now();
+          closeModal();
+        }
+      }
+
+      function copyInviteLink() {
+        var code = currentRoom || (hostRoomInput && hostRoomInput.value.trim().toUpperCase()) || '';
+        if (!code) {
+          var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+          for (var i = 0; i < 5; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
+          if (hostRoomInput) hostRoomInput.value = code;
+        }
+        var url = window.location.origin + window.location.pathname + '?room=' + encodeURIComponent(code);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(function() {
+            showToast('Invite link copied: ' + url);
+          }).catch(function() {
+            showToast('Invite URL: ' + url);
+          });
+        } else {
+          showToast('Invite URL: ' + url);
+        }
+      }
+
+      function refreshRoomList() {
+        var url = getRelayUrl();
+        var tempWs;
+        try {
+          tempWs = new WebSocket(url);
+        } catch (e) {
+          renderRoomList([]);
+          return;
+        }
+        tempWs.onopen = function() {
+          tempWs.send(JSON.stringify({ type: 'list_rooms' }));
+        };
+        tempWs.onmessage = function(ev) {
+          try {
+            var data = JSON.parse(ev.data);
+            if (data.type === 'room_list') {
+              renderRoomList(data.rooms || []);
+            }
+          } catch (e) {}
+          tempWs.close();
+        };
+        tempWs.onerror = function() {
+          if (roomListElem) {
+            roomListElem.innerHTML = '<div style="color: #ff4d4d; padding: 4px;">Relay offline. Start with: python3 tools/ws_relay.py</div>';
+          }
+        };
+      }
+
+      function toggleModal() {
+        if (modal.classList.contains('open')) {
+          closeModal();
+        } else {
+          openModal();
+        }
+      }
+
+      function openModal() {
+        if (document.pointerLockElement || document.mozPointerLockElement || document.webkitPointerLockElement) {
+          document.exitPointerLock?.();
+        }
+        modal.classList.add('open');
+        refreshRoomList();
+      }
+
+      function closeModal() {
+        modal.classList.remove('open');
+        if (gameStarted) {
+          canvas.focus();
+        }
+      }
+
+      window.addEventListener('keydown', function(e) {
+        if (modal.classList.contains('open')) {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            closeModal();
+          } else {
+            e.stopPropagation();
+          }
+        }
+      }, true);
+
+      return {
+        hostFromEngine: hostFromEngine,
+        joinFromEngine: joinFromEngine,
+        lockRoom: lockRoom,
+        sendPacket: sendPacket,
+        disconnectFromEngine: disconnectFromEngine,
+        updateEngineStatus: updateEngineStatus,
+        uiHostGame: uiHostGame,
+        uiJoinGame: uiJoinGame,
+        uiDisconnect: uiDisconnect,
+        triggerEarlyStart: triggerEarlyStart,
+        copyInviteLink: copyInviteLink,
+        refreshRoomList: refreshRoomList,
+        toggleModal: toggleModal,
+        openModal: openModal,
+        closeModal: closeModal
+      };
+    })();
+    window.NotBloodNet = NotBloodNet;
+
+    /* =========================================================================
+       PC Gamepad API Poller & Dual-Rumble Haptics (window.NotBloodGamepad)
+       ========================================================================= */
+    var NotBloodGamepad = (function() {
+      var gpBadge = document.getElementById('gp-badge');
+      var activeIndex = -1;
+      var hadGamepad = false;
+      var cachedNamePtr = 0;
+      var cachedNameStr = '';
+
+      window.addEventListener('gamepadconnected', function(e) {
+        activeIndex = e.gamepad.index;
+        if (gpBadge) {
+          gpBadge.textContent = '\uD83C\uDFAE Pad Ready';
+          gpBadge.classList.add('connected');
+          gpBadge.title = e.gamepad.id;
+        }
+        showToast('Controller connected: ' + e.gamepad.id.slice(0, 36));
+      });
+
+      window.addEventListener('gamepaddisconnected', function(e) {
+        if (activeIndex === e.gamepad.index) {
+          activeIndex = -1;
+        }
+        if (gpBadge) {
+          gpBadge.textContent = '\uD83C\uDFAE No Pad';
+          gpBadge.classList.remove('connected');
+        }
+        showToast('Controller disconnected');
+      });
+
+      function getActiveGamepad() {
+        if (!navigator.getGamepads) return null;
+        var pads = navigator.getGamepads();
+        if (!pads) return null;
+        if (activeIndex >= 0 && pads[activeIndex] && pads[activeIndex].connected) {
+          return pads[activeIndex];
+        }
+        for (var i = 0; i < pads.length; i++) {
+          if (pads[i] && pads[i].connected) {
+            activeIndex = i;
+            if (gpBadge && !gpBadge.classList.contains('connected')) {
+              gpBadge.textContent = '\uD83C\uDFAE Pad Ready';
+              gpBadge.classList.add('connected');
+              gpBadge.title = pads[i].id;
+            }
+            return pads[i];
+          }
+        }
+        return null;
+      }
+
+      function pollGamepad() {
+        requestAnimationFrame(pollGamepad);
+        if (typeof Module === 'undefined' || !Module._wasm_gamepad_update) return;
+
+        var gp = getActiveGamepad();
+        if (!gp) {
+          if (hadGamepad) {
+            hadGamepad = false;
+            Module._wasm_gamepad_update(0, 0, 0, 0, 0, 0, 0, 0, 0);
+          }
+          return;
+        }
+
+        // Allow starting the game from the launch overlay using A (0) or Start (9)
+        if (!gameStarted && playBtn && playBtn.style.display === 'block') {
+          if ((gp.buttons[0] && gp.buttons[0].pressed) || (gp.buttons[9] && gp.buttons[9].pressed)) {
+            startGame();
+          }
+        }
+
+        hadGamepad = true;
+        var b = gp.buttons;
+        var mask = 0;
+        // Map W3C Standard Gamepad buttons to NotBlood CONTROLLER_BUTTON_* bit positions
+        if (b[0] && b[0].pressed)   mask |= (1 << 0);  // A / Cross -> CONTROLLER_BUTTON_A
+        if (b[1] && b[1].pressed)   mask |= (1 << 1);  // B / Circle -> CONTROLLER_BUTTON_B
+        if (b[2] && b[2].pressed)   mask |= (1 << 2);  // X / Square -> CONTROLLER_BUTTON_X
+        if (b[3] && b[3].pressed)   mask |= (1 << 3);  // Y / Triangle -> CONTROLLER_BUTTON_Y (Radial Wheel)
+        if (b[8] && b[8].pressed)   mask |= (1 << 4);  // Back / Select -> CONTROLLER_BUTTON_BACK (Map)
+        if (b[16] && b[16].pressed) mask |= (1 << 5);  // Guide -> CONTROLLER_BUTTON_GUIDE
+        if (b[9] && b[9].pressed)   mask |= (1 << 6);  // Start / Options -> CONTROLLER_BUTTON_START (Menu)
+        if (b[10] && b[10].pressed) mask |= (1 << 7);  // L3 -> CONTROLLER_BUTTON_LEFTSTICK (Run)
+        if (b[11] && b[11].pressed) mask |= (1 << 8);  // R3 -> CONTROLLER_BUTTON_RIGHTSTICK (Turn Around)
+        if (b[4] && b[4].pressed)   mask |= (1 << 9);  // LB / L1 -> CONTROLLER_BUTTON_LEFTSHOULDER (Prev Weapon)
+        if (b[5] && b[5].pressed)   mask |= (1 << 10); // RB / R1 -> CONTROLLER_BUTTON_RIGHTSHOULDER (Next Weapon)
+        if (b[12] && b[12].pressed) mask |= (1 << 11); // D-Pad Up -> CONTROLLER_BUTTON_DPAD_UP
+        if (b[13] && b[13].pressed) mask |= (1 << 12); // D-Pad Down -> CONTROLLER_BUTTON_DPAD_DOWN
+        if (b[14] && b[14].pressed) mask |= (1 << 13); // D-Pad Left -> CONTROLLER_BUTTON_DPAD_LEFT
+        if (b[15] && b[15].pressed) mask |= (1 << 14); // D-Pad Right -> CONTROLLER_BUTTON_DPAD_RIGHT
+
+        var ax = gp.axes || [];
+        var a0 = Math.max(-32767, Math.min(32767, Math.round((ax[0] || 0) * 32767)));
+        var a1 = Math.max(-32767, Math.min(32767, Math.round((ax[1] || 0) * 32767)));
+        var a2 = Math.max(-32767, Math.min(32767, Math.round((ax[2] || 0) * 32767)));
+        var a3 = Math.max(-32767, Math.min(32767, Math.round((ax[3] || 0) * 32767)));
+        var lt = b[6] ? (typeof b[6].value === 'number' ? b[6].value : (b[6].pressed ? 1 : 0)) : 0;
+        var rt = b[7] ? (typeof b[7].value === 'number' ? b[7].value : (b[7].pressed ? 1 : 0)) : 0;
+        var a4 = Math.max(0, Math.min(32767, Math.round(lt * 32767)));
+        var a5 = Math.max(0, Math.min(32767, Math.round(rt * 32767)));
+
+        var gpId = (gp.id || 'Web Gamepad').slice(0, 64);
+        if (gpId !== cachedNameStr) {
+          if (cachedNamePtr) Module._free(cachedNamePtr);
+          var len = lengthBytesUTF8(gpId) + 1;
+          cachedNamePtr = Module._malloc(len);
+          stringToUTF8(gpId, cachedNamePtr, len);
+          cachedNameStr = gpId;
+        }
+
+        Module._wasm_gamepad_update(1, cachedNamePtr, mask, a0, a1, a2, a3, a4, a5);
+      }
+
+      function rumble(low, high, durationMs) {
+        var gp = getActiveGamepad();
+        if (!gp || !gp.vibrationActuator || !gp.vibrationActuator.playEffect) return;
+        var dur = Math.max(20, Math.min(2000, durationMs || 150));
+        var strong = Math.max(0, Math.min(1, (low || 0) / 65535));
+        var weak = Math.max(0, Math.min(1, (high || 0) / 65535));
+        gp.vibrationActuator.playEffect('dual-rumble', {
+          startDelay: 0,
+          duration: dur,
+          weakMagnitude: weak,
+          strongMagnitude: strong
+        }).catch(function() {});
+      }
+
+      requestAnimationFrame(pollGamepad);
+      return { rumble: rumble };
+    })();
+    window.NotBloodGamepad = NotBloodGamepad;
 
     var syncTimer = null;
     function syncIDBFS(reason) {
@@ -458,6 +1276,7 @@
       statusElem.textContent = 'Error: ' + event;
       statusElem.style.color = '#ff4d4d';
     };
+
   </script>
   {{{ SCRIPT }}}
 </body>
