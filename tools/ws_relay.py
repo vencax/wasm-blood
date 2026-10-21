@@ -48,7 +48,7 @@ class WSConnection:
         self.peer_addr = peer_addr
         self.closed = False
         self.room_code = None
-        self.peer_id = None  # 0 for host, 1..7 for clients
+        self.peer_id = None  # 0 for host, 1..15 for clients
         self.player_name = "Caleb"
 
     async def send_frame(self, opcode: int, payload: bytes):
@@ -147,9 +147,9 @@ class Room:
     def __init__(self, code: str, host: WSConnection, max_players: int, host_name: str):
         self.code = code
         self.host = host
-        self.max_players = max(2, min(8, max_players))
+        self.max_players = max(2, min(16, max_players))
         self.host_name = host_name or "Caleb"
-        self.peers: dict[int, WSConnection] = {}  # peer_id (1..7) -> WSConnection
+        self.peers: dict[int, WSConnection] = {}  # peer_id (1..15) -> WSConnection
         self.locked = False
         self.created_at = time.time()
 
@@ -231,7 +231,7 @@ class RelayServer:
                     await ws.send_json({"type": "error", "message": f"Room '{req_code}' is already in use"})
                     return
 
-            max_players = int(msg.get("maxPlayers", 8))
+            max_players = int(msg.get("maxPlayers", 16))
             player_name = str(msg.get("playerName", "Caleb"))[:32]
             ws.player_name = player_name
             ws.room_code = req_code
@@ -270,7 +270,7 @@ class RelayServer:
                 return
 
             assigned_id = None
-            for candidate in range(1, 8):
+            for candidate in range(1, 16):
                 if candidate not in room.peers:
                     assigned_id = candidate
                     break

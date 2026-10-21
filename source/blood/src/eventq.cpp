@@ -489,7 +489,7 @@ void evSend(int nIndex, int nType, int rxId, COMMAND_ID command, int causerID)
         PLAYER* pPlayer = NULL;
         if (playerRXRngIsFine(rxId))
         {
-            if ((pPlayer = getPlayerById((rxId - kChannelPlayer7) + kMaxPlayers)) != NULL)
+            if ((pPlayer = getPlayerById((rxId - kChannelPlayer0) + 1)) != NULL)
             {
                 if (command == kCmdEventKillFull)
                     evKill(pPlayer->nSprite, OBJ_SPRITE);

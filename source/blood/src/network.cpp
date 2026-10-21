@@ -46,27 +46,27 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "view.h"
 #include "joystick.h"
 
-char packet[576];
+char packet[1024];
 bool gStartNewGame = 0;
 PACKETMODE gPacketMode = PACKETMODE_1;
 ClockTicks gNetFifoClock = 0;
 int gNetFifoTail = 0;
-int gNetFifoHead[8];
+int gNetFifoHead[kMaxPlayers];
 int gPredictTail = 0;
 int gNetFifoMasterTail = 0;
-GINPUT gFifoInput[256][8];
-int myMinLag[8];
+GINPUT gFifoInput[256][kMaxPlayers];
+int myMinLag[kMaxPlayers];
 int otherMinLag = 0;
 int myMaxLag = 0;
 unsigned int gChecksum[4];
-unsigned int gCheckFifo[256][8][4];
-int gCheckHead[8];
+unsigned int gCheckFifo[256][kMaxPlayers][4];
+int gCheckHead[kMaxPlayers];
 int gSendCheckTail = 0;
 int gCheckTail = 0;
 int gInitialNetPlayers = 0;
 int gBufferJitter = 1;
-int gPlayerTyping[8];
-int gPlayerReady[8];
+int gPlayerTyping[kMaxPlayers];
+int gPlayerReady[kMaxPlayers];
 bool bNoResend = true;
 bool gRobust = false;
 bool bOutOfSync = false;
@@ -493,7 +493,7 @@ void netSendPacket(int nDest, char *pBuffer, int nSize)
         enet_host_service(gNetENetClient, NULL, 0);
     }
 #else
-    char sendBuf[600];
+    char sendBuf[1100];
     if (gNetMode == NETWORK_SERVER)
     {
         if (gNetPlayerPeer[nDest] != NULL)
@@ -783,22 +783,30 @@ void netGetPackets(void)
         }
         case 8: // team message
             pPacket += 4;
-            if (pPacket[0] != '/' || (pPacket[0] == '/' && (!pPacket[1] || (pPacket[1] >= '1' && pPacket[1] <= '8' && pPacket[1] - '1' == myconnectindex))))
             {
-                sprintf(buffer, !VanillaMode() ? "%s (TEAM): %s" : "%s (TEAM) : %s", gProfile[nPlayer].name, pPacket);
-                viewSetMessage(buffer, gColorMsg && !VanillaMode() ? playerColorPalMessage(gPlayer[nPlayer].teamId) : 0);
-                if (gChatSnd) // trigger message beep
-                    sndStartSample("DMRADIO", 128, -1);
+                bool bWhisper = (pPacket[0] == '/');
+                int nTarget = (bWhisper && pPacket[1]) ? atoi(pPacket + 1) : 0;
+                if (!bWhisper || !pPacket[1] || (nTarget >= 1 && nTarget <= kMaxPlayers && nTarget - 1 == myconnectindex))
+                {
+                    sprintf(buffer, !VanillaMode() ? "%s (TEAM): %s" : "%s (TEAM) : %s", gProfile[nPlayer].name, pPacket);
+                    viewSetMessage(buffer, gColorMsg && !VanillaMode() ? playerColorPalMessage(gPlayer[nPlayer].teamId) : 0);
+                    if (gChatSnd) // trigger message beep
+                        sndStartSample("DMRADIO", 128, -1);
+                }
             }
             break;
         case 3:
             pPacket += 4;
-            if (pPacket[0] != '/' || (pPacket[0] == '/' && (!pPacket[1] || (pPacket[1] >= '1' && pPacket[1] <= '8' && pPacket[1] - '1' == myconnectindex))))
             {
-                sprintf(buffer, !VanillaMode() ? "%s: %s" : "%s : %s", gProfile[nPlayer].name, pPacket);
-                viewSetMessage(buffer, gColorMsg && !VanillaMode() ? playerColorPalMessage(gPlayer[nPlayer].teamId) : 0);
-                if (gChatSnd) // trigger message beep
-                    sndStartSample("DMRADIO", 128, -1);
+                bool bWhisper = (pPacket[0] == '/');
+                int nTarget = (bWhisper && pPacket[1]) ? atoi(pPacket + 1) : 0;
+                if (!bWhisper || !pPacket[1] || (nTarget >= 1 && nTarget <= kMaxPlayers && nTarget - 1 == myconnectindex))
+                {
+                    sprintf(buffer, !VanillaMode() ? "%s: %s" : "%s : %s", gProfile[nPlayer].name, pPacket);
+                    viewSetMessage(buffer, gColorMsg && !VanillaMode() ? playerColorPalMessage(gPlayer[nPlayer].teamId) : 0);
+                    if (gChatSnd) // trigger message beep
+                        sndStartSample("DMRADIO", 128, -1);
+                }
             }
             break;
         case 4:
@@ -1372,7 +1380,7 @@ void netInitialize(bool bConsole)
         ENetEvent event;
         gNetENetAddress.host = ENET_HOST_ANY;
         gNetENetAddress.port = gNetPort;
-        gNetENetServer = enet_host_create(&gNetENetAddress, 8, BLOOD_ENET_CHANNEL_MAX, 0, 0);
+        gNetENetServer = enet_host_create(&gNetENetAddress, kMaxPlayers, BLOOD_ENET_CHANNEL_MAX, 0, 0);
         if (!gNetENetServer)
         {
             LOG_F(ERROR, "An error occurred while trying to create an ENet server host.");
@@ -2178,7 +2186,7 @@ void netUpdate(void)
                     int nSize = (int)ev.packet->dataLength - 3;
                     if (nDest >= 0 && nDest < kMaxPlayers && gNetPlayerPeer[nDest] != NULL && nSize >= 0)
                     {
-                        char relayBuf[600];
+                        char relayBuf[1100];
                         char *pPBuffer = relayBuf;
                         PutPacketByte(pPBuffer, nSource);
                         PutPacketBuffer(pPBuffer, pPacket, nSize);

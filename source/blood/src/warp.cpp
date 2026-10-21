@@ -51,6 +51,8 @@ void warpInit(void)
     #ifdef NOONE_EXTENSIONS
     int team1 = 0; int team2 = 0; gTeamsSpawnUsed = false; // increment if team start positions specified.
     #endif
+    bool bZoneSet[kMaxPlayers] = { false };
+    int nZonesFound = 0;
     for (int nSprite = 0; nSprite < kMaxSprites; nSprite++)
     {
         if (sprite[nSprite].statnum < kMaxStatus) {
@@ -67,11 +69,14 @@ void warpInit(void)
                             pZone->z = pSprite->z;
                             pZone->sectnum = pSprite->sectnum;
                             pZone->ang = pSprite->ang;
+                            bZoneSet[pXSprite->data1] = true;
+                            if (pXSprite->data1 + 1 > nZonesFound)
+                                nZonesFound = pXSprite->data1 + 1;
                         }
                         DeleteSprite(nSprite);
                         break;
                     case kMarkerMPStart:
-                        if (pXSprite->data1 >= 0 && pXSprite->data2 < kMaxPlayers) {
+                        if (pXSprite->data1 >= 0 && pXSprite->data1 < kMaxPlayers && pXSprite->data2 < kMaxPlayers) {
                             if (gGameOptions.nGameType >= kGameTypeBloodBath) {
                                 // default if BB or teams without data2 specified
                                 ZONE* pZone = &gStartZone[pXSprite->data1];
@@ -80,6 +85,9 @@ void warpInit(void)
                                 pZone->z = pSprite->z;
                                 pZone->sectnum = pSprite->sectnum;
                                 pZone->ang = pSprite->ang;
+                                bZoneSet[pXSprite->data1] = true;
+                                if (pXSprite->data1 + 1 > nZonesFound)
+                                    nZonesFound = pXSprite->data1 + 1;
                             
                                 #ifdef NOONE_EXTENSIONS
                                     // fill player spawn position according team of player in TEAMS mode.
@@ -140,11 +148,20 @@ void warpInit(void)
         }
     }
     
+    if (nZonesFound > 0)
+    {
+        for (int i = 0; i < kMaxPlayers; i++)
+        {
+            if (!bZoneSet[i])
+                gStartZone[i] = gStartZone[i % nZonesFound];
+        }
+    }
+
     #ifdef NOONE_EXTENSIONS
     // check if there is enough start positions for teams, if any used
     if (team1 > 0 || team2 > 0) {
         gTeamsSpawnUsed = true;
-        if (team1 < kMaxPlayers / 2 || team2 < kMaxPlayers / 2) {
+        if (team1 < 4 || team2 < 4) {
             viewSetSystemMessage("At least 4 spawn positions for each team is recommended.");
             viewSetSystemMessage("Team A positions: %d, Team B positions: %d.", team1, team2);
         }

@@ -955,7 +955,7 @@ void dbRandomizerMode(spritetype *pSprite)
         if (type == kDudeModernCustom) // ignore custom dude types
             return;
 #endif
-        if ((type >= kDudeCultistTommy) && (type <= kDudeBurningBeast) && !(type >= kDudePlayer1 && type <= kDudePlayer8) && (type != kDudeCultistReserved) && (type != kDudeBeast) && (type != kDudeCultistBeast) && (type != kDudeGargoyleStone) && (type != kDudeTchernobog) && (type != kDudeCerberusTwoHead) && (type != kDudeCerberusOneHead) && (type != kDudeSpiderMother)) // filter problematic enemy types
+        if ((type >= kDudeCultistTommy) && (type <= kDudeBurningBeast) && !IsPlayerDudeType(type) && (type != kDudeCultistReserved) && (type != kDudeBeast) && (type != kDudeCultistBeast) && (type != kDudeGargoyleStone) && (type != kDudeTchernobog) && (type != kDudeCerberusTwoHead) && (type != kDudeCerberusOneHead) && (type != kDudeSpiderMother)) // filter problematic enemy types
         {
             pSprite->flags |= kPhysGravity;
             switch (gGameOptions.nRandomizerCheat) // replace enemy according to cheat type
@@ -1546,6 +1546,14 @@ inline int dbShuffleEnemyList(spritetype **pSpriteList = NULL)
         case kDudePlayer6:
         case kDudePlayer7:
         case kDudePlayer8:
+        case kDudePlayer9:
+        case kDudePlayer10:
+        case kDudePlayer11:
+        case kDudePlayer12:
+        case kDudePlayer13:
+        case kDudePlayer14:
+        case kDudePlayer15:
+        case kDudePlayer16:
             continue;
         default:
             break;

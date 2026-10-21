@@ -6647,7 +6647,7 @@ void cdudeLeechOperate(spritetype* pSpr, XSPRITE* pXSpr)
         {
             if (IsPlayerSprite(pTarg))
             {
-                PLAYER* pPlayer = &gPlayer[pTarg->type - kDudePlayer1];
+                PLAYER* pPlayer = &gPlayer[playerIndexFromDudeType(pTarg->type)];
                 if (powerupCheck(pPlayer, kPwUpShadowCloak) > 0)
                     return;
             }

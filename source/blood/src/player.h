@@ -314,7 +314,7 @@ inline bool IsTargetTeammate(PLAYER *pSourcePlayer, spritetype *pTargetSprite)
         return false;
     if (gGameOptions.nGameType == kGameTypeCoop || gGameOptions.nGameType == kGameTypeTeams)
     {
-        PLAYER *pTargetPlayer = &gPlayer[pTargetSprite->type - kDudePlayer1];
+        PLAYER *pTargetPlayer = &gPlayer[playerIndexFromDudeType(pTargetSprite->type)];
         if (pSourcePlayer != pTargetPlayer)
         {
             if (gGameOptions.nGameType == kGameTypeCoop)
@@ -331,7 +331,7 @@ inline bool IsTargetTeammate(spritetype *pSourceSprite, spritetype *pTargetSprit
 {
     if (!IsPlayerSprite(pSourceSprite))
         return false;
-    PLAYER *pSourcePlayer = &gPlayer[pSourceSprite->type - kDudePlayer1];
+    PLAYER *pSourcePlayer = &gPlayer[playerIndexFromDudeType(pSourceSprite->type)];
     return IsTargetTeammate(pSourcePlayer, pTargetSprite);
 }
 

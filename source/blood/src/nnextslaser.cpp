@@ -873,8 +873,8 @@ char LASER::SpriteAllowed(spritetype* pSpr)
                 return 0; // could be dude turned in gib
     }
 
-    if (nodudes && rngok(n, kDudeBase, kDudeMax) && !irngok(n, kDudePlayer1, kDudePlayer8))     return 0;
-    else if (noplayers && irngok(n, kDudePlayer1, kDudePlayer8))                                return 0;
+    if (nodudes && rngok(n, kDudeBase, kDudeMax) && !IsPlayerDudeType(n))                       return 0;
+    else if (noplayers && IsPlayerDudeType(n))                                                  return 0;
     else if (nothings && pSpr->statnum == kStatThing)                                           return 0;
     else                                                                                        return 1;
 }

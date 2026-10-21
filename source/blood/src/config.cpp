@@ -361,12 +361,20 @@ const char *gPlayerNames[kMaxPlayers] =
     "Zealot",
     "Phantasm",
     "Cerberus",
+    "HellHound",
+    "GillBeast",
+    "ChokingGrasp",
+    "Spider",
+    "Acolyte",
+    "Beast",
+    "StoneGargoyle",
+    "Ophelia",
 };
 
 void CONFIG_SetDefaultPlayerName()
 {
     time_t rawtime = time(NULL);
-    Bstrcpy(szPlayerName, gPlayerNames[rawtime&7]);
+    Bstrcpy(szPlayerName, gPlayerNames[rawtime & (kMaxPlayers - 1)]);
 }
 
 

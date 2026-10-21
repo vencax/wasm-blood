@@ -1693,7 +1693,7 @@ void OperateTeleport(unsigned int nSector, XSECTOR *pXSector)
             PLAYER *pPlayer;
             char bPlayer = IsPlayerSprite(pSprite);
             if (bPlayer)
-                pPlayer = &gPlayer[pSprite->type-kDudePlayer1];
+                pPlayer = &gPlayer[playerIndexFromDudeType(pSprite->type)];
             else
                 pPlayer = NULL;
             if (bPlayer || !SectorContainsDudes(pDest->sectnum))
