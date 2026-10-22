@@ -1494,6 +1494,8 @@ void SetupDifficultyMenu(void)
 
 void SetupEpisodeMenu(void)
 {
+    menuEpisode.m_nItems = 0;
+    menuEpisode.m_nFocus = -1;
     menuEpisode.Add(&itemEpisodesTitle, false);
     int height;
     gMenuTextMgr.GetFontInfo(1, NULL, NULL, &height);

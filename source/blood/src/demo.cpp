@@ -758,9 +758,6 @@ _DEMOPLAYBACK:
             FireProcess();
             ClearBitString(gotpic, 2342);
         }
-#ifdef __EMSCRIPTEN__
-        emscripten_sleep(0);
-#endif
     }
     Close();
 }

@@ -59,6 +59,7 @@ extern char zNetAddressBuffer[48];
 extern char zNetPortBuffer[6];
 void drawLoadingScreen(int nTile);
 void SetupMenus(void);
+void SetupEpisodeMenu(void);
 void UpdateNetworkMenus(void);
 void SetGameVanillaMode(char nState);
 unsigned int SetBannedSprites(char bSinglePlayer);

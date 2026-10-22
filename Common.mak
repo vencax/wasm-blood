@@ -984,10 +984,10 @@ ifeq ($(RENDERTYPE),SDL)
         override SDLCONFIG_LIBS :=
         GAME_DATA_DIR ?= build/shareware
         COMPILERFLAGS += -sUSE_SDL=3 -fwrapv
-        LINKERFLAGS += -sUSE_SDL=3 -sALLOW_MEMORY_GROWTH=1 -sASYNCIFY -sEXIT_RUNTIME=1 -lidbfs.js
-        LINKERFLAGS += -sSTACK_SIZE=16MB -sINITIAL_MEMORY=256MB -sASYNCIFY_STACK_SIZE=16777216
+        LINKERFLAGS += -sUSE_SDL=3 -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 -lidbfs.js
+        LINKERFLAGS += -sSTACK_SIZE=16MB -sINITIAL_MEMORY=256MB -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=1
         LINKERFLAGS += -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain,ccall,cwrap,UTF8ToString,stringToUTF8,HEAPU8
-        LINKERFLAGS += -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_wasm_net_host,_wasm_net_join,_wasm_net_start_now,_wasm_net_disconnect,_wasm_net_on_event,_wasm_net_on_packet,_wasm_gamepad_update
+        LINKERFLAGS += -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_wasm_net_host,_wasm_net_join,_wasm_net_start_now,_wasm_net_disconnect,_wasm_net_on_event,_wasm_net_on_packet,_wasm_gamepad_update,_wasm_select_campaign,_wasm_select_episode,_wasm_get_active_campaign,_wasm_soft_restart
         ifneq (0,$(EM_SINGLE_FILE))
             LINKERFLAGS += -sSINGLE_FILE=1 --shell-file platform/emscripten/shell.html
             ifneq ($(strip $(GAME_DATA_DIR)),)

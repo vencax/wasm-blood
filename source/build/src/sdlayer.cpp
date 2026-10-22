@@ -2953,9 +2953,6 @@ void videoShowFrame(int32_t w)
     SDL_Flip(sdl_surface);
 #endif
     MicroProfileFlip();
-#ifdef __EMSCRIPTEN__
-    emscripten_sleep(1);
-#endif
 }
 
 //
@@ -4185,9 +4182,6 @@ int32_t handleevents(void)
     }
 
     rv = handleevents_pollsdl();
-#ifdef __EMSCRIPTEN__
-    emscripten_sleep(1);
-#endif
 
     inputchecked = 0;
     timerUpdateClock();

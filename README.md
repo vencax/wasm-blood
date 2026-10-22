@@ -229,10 +229,10 @@ Click the canvas to lock the mouse and begin playing Episode 1.
 - [x] Build a clean, responsive web wrapper with fullscreen support, aspect ratio toggle, and pause handling.
 
 ### Phase 3: Retail Asset Support & Optimization
-- [ ] Create a client-side Asset Manager UI supporting drag-and-drop ingestion of retail *One Unit: Whole Blood* and expansions.
-- [ ] Implement episode selector supporting Episodes 2 through 6 and *Cryptic Passage*.
-- [ ] Refactor the main loop from `ASYNCIFY` to `emscripten_set_main_loop()` for higher framerates and lower memory overhead.
-- [ ] Optimize WebGL texture uploads and palette transitions.
+- [x] Create a client-side Asset Manager UI supporting drag-and-drop ingestion of retail *One Unit: Whole Blood* and expansions (individual files, directories, and ZIP archives).
+- [x] Implement episode selector supporting Episodes 2 through 6 and *Cryptic Passage*.
+- [x] Refactor the main loop from `ASYNCIFY` to `emscripten_set_main_loop()` for higher framerates and lower memory overhead.
+- [x] Optimize WebGL texture uploads, palette caching, and WebGL 2 rendering pipeline.
 
 ### Phase 4: Extended Features & Multiplayer
 - [x] Implement browser-based **Bloodbath (Multiplayer)** using NotBlood's enhanced multiplayer logic over WebSocket relay servers (`tools/ws_relay.py`).

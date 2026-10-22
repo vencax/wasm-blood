@@ -125,6 +125,14 @@ bool EnemiesNotBlood(void);
 bool fileExistsRFF(int id, const char* ext);
 int sndTryPlaySpecialMusic(int nMusic);
 void sndPlaySpecialMusicOrNothing(int nMusic);
+void blood_main_frame(void);
+void blood_restart_session(void);
 #ifdef __EMSCRIPTEN__
 void wasm_sync_fs(const char *reason = nullptr);
+extern "C" {
+void wasm_soft_restart(void);
+void wasm_select_campaign(const char *iniName);
+void wasm_select_episode(int episodeId);
+const char* wasm_get_active_campaign(void);
+}
 #endif

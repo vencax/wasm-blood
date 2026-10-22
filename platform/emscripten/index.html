@@ -188,6 +188,103 @@
       transform: translateY(0);
     }
 
+    /* Performance HUD */
+    #hud-box {
+      font-family: monospace;
+      font-size: 0.78rem;
+      color: #00ffcc;
+      background: rgba(10, 20, 20, 0.75);
+      border: 1px solid #00aa88;
+      border-radius: 4px;
+      padding: 5px 8px;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .top-select {
+      background: rgba(25, 20, 20, 0.85);
+      color: #ddd;
+      border: 1px solid #555;
+      border-radius: 4px;
+      padding: 5px 8px;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+    .top-select:focus {
+      outline: none;
+      border-color: #ff4d4d;
+    }
+
+    /* Asset Manager Modal */
+    #assets-modal {
+      position: absolute;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(5, 2, 2, 0.88);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 36;
+    }
+    #assets-modal.open { display: flex; }
+    .assets-dialog {
+      width: 620px;
+      max-width: 95vw;
+      max-height: 92vh;
+      overflow-y: auto;
+      background: #140a0a;
+      border: 1px solid #8b0000;
+      border-radius: 6px;
+      padding: 20px 24px;
+      box-shadow: 0 0 35px rgba(180, 0, 0, 0.5);
+    }
+    #asset-dropzone {
+      border: 2px dashed #8b0000;
+      border-radius: 6px;
+      padding: 22px 16px;
+      text-align: center;
+      background: rgba(30, 10, 10, 0.55);
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      margin-bottom: 14px;
+    }
+    #asset-dropzone.dragover {
+      border-color: #ff4d4d;
+      background: rgba(70, 15, 15, 0.85);
+    }
+    .asset-audit-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      font-family: monospace;
+      margin-top: 8px;
+    }
+    .asset-audit-table th, .asset-audit-table td {
+      padding: 6px 8px;
+      text-align: left;
+      border-bottom: 1px solid #261212;
+    }
+    .asset-audit-table th { color: #aaa; text-transform: uppercase; font-size: 0.74rem; }
+    .asset-badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 0.75rem;
+      font-weight: bold;
+    }
+    .asset-badge.found { background: #1b4d2e; color: #70e000; border: 1px solid #38b000; }
+    .asset-badge.missing { background: #4d1b1b; color: #ff8080; border: 1px solid #b03838; }
+    .asset-badge.shareware { background: #4d3e1b; color: #ffd166; border: 1px solid #b08e38; }
+    #asset-restart-banner {
+      display: none;
+      background: rgba(139, 0, 0, 0.95);
+      border: 1px solid #ff4d4d;
+      border-radius: 5px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 0 12px rgba(255, 77, 77, 0.4);
+    }
+
     /* Multiplayer Lobby Modal */
     #mp-modal {
       position: absolute;
@@ -336,6 +433,20 @@
 <body>
   <div id="game-container">
     <div id="top-bar">
+      <div id="hud-box" title="Real-Time Performance Monitor">FPS: -- | -- ms</div>
+      <select id="campaign-select" class="top-select" onchange="NotBloodUI.onCampaignChange(this.value)" title="Choose Blood Campaign / Expansion">
+        <option value="BLOOD.INI" selected>Standard Blood (One Unit)</option>
+        <option value="CRYPTIC.INI">Cryptic Passage (Sunstorm)</option>
+      </select>
+      <select id="episode-select" class="top-select" onchange="NotBloodUI.onEpisodeChange(this.value)" title="Choose Active Episode">
+        <option value="1">Ep 1: They Shall Not Pass</option>
+        <option value="2">Ep 2: Even Death May Die</option>
+        <option value="3">Ep 3: Farewell to Arms</option>
+        <option value="4">Ep 4: Dead Reckoning</option>
+        <option value="5">Ep 5: Post Mortem (Plasma)</option>
+        <option value="6">Ep 6: Extra / Bloodbath</option>
+      </select>
+      <button id="assets-btn" class="top-btn" onclick="NotBloodAssets.openModal()" title="Manage Retail Assets & Ingestion">Assets: Shareware</button>
       <div id="gp-badge" title="PC Gamepad Status (Standard Gamepad API)">&#127918; No Pad</div>
       <button id="mp-start-now-btn" class="top-btn start-now-btn" onclick="NotBloodNet.triggerEarlyStart()" title="Start Bloodbath Match Immediately with Connected Players">Start Match Now</button>
       <button id="mp-btn" class="top-btn" onclick="NotBloodNet.toggleModal()" title="Open Bloodbath Multiplayer Lobby">Bloodbath (MP)</button>
@@ -344,6 +455,74 @@
     </div>
     <canvas id="canvas" class="aspect-4-3" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
     <div id="save-toast">Game saved to browser storage</div>
+
+    <!-- Retail Asset Manager Modal -->
+    <div id="assets-modal">
+      <div class="assets-dialog">
+        <div class="mp-header">
+          <h2>Retail Asset Manager &bull; One Unit: Whole Blood</h2>
+          <button class="mp-close-btn" onclick="NotBloodAssets.closeModal()">ESC / Close</button>
+        </div>
+
+        <div id="asset-restart-banner">
+          <div>
+            <strong style="color: #fff;">Retail Assets Saved to IndexedDB!</strong><br>
+            <span style="font-size: 0.8rem; color: #ffd1d1;">Restart the engine to load full Episodes 2–6 and expansions.</span>
+          </div>
+          <button class="mp-action-btn" style="background: #2b7a0b; border-color: #52b788;" onclick="NotBloodAssets.restartNow()">Restart Game Now</button>
+        </div>
+
+        <div id="asset-dropzone" onclick="document.getElementById('asset-file-picker').click()">
+          <div style="font-size: 1.8rem; margin-bottom: 6px;">&#128194;</div>
+          <strong style="color: #e52521; font-size: 1.05rem;">Drag &amp; Drop Blood Game Folder, Files, or .ZIP Here</strong>
+          <div style="font-size: 0.82rem; color: #999; margin-top: 6px;">
+            Supports GOG / Steam <em>One Unit: Whole Blood</em> directory, individual RFF / ART files, or zipped packages.<br>
+            Files persist in browser storage (IndexedDB) and are <strong>never</strong> uploaded to a server.
+          </div>
+        </div>
+
+        <div class="mp-row" style="margin-bottom: 14px;">
+          <input type="file" id="asset-file-picker" multiple style="display: none;" onchange="NotBloodAssets.handleFileInput(this.files)">
+          <input type="file" id="asset-folder-picker" webkitdirectory directory multiple style="display: none;" onchange="NotBloodAssets.handleFileInput(this.files)">
+          <button class="mp-action-btn secondary" style="flex: 1;" onclick="document.getElementById('asset-file-picker').click()">Choose Files...</button>
+          <button class="mp-action-btn secondary" style="flex: 1;" onclick="document.getElementById('asset-folder-picker').click()">Choose Game Folder...</button>
+        </div>
+
+        <div id="asset-progress-row" style="display: none; margin-bottom: 14px;">
+          <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: #ffb703; margin-bottom: 4px;">
+            <span id="asset-progress-label">Saving files to IndexedDB...</span>
+            <span id="asset-progress-pct">0%</span>
+          </div>
+          <div class="progress-bar-container" style="width: 100%; height: 8px; margin-top: 0;">
+            <div id="asset-progress-bar" style="width: 0%; height: 100%; background: #2b7a0b; transition: width 0.1s;"></div>
+          </div>
+        </div>
+
+        <div class="mp-section">
+          <h3>Detected Assets Audit Checklist</h3>
+          <table class="asset-audit-table">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Target Files</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="asset-audit-body">
+              <tr><td>Base Game Data</td><td>BLOOD.RFF, SOUNDS.RFF, GUI.RFF</td><td><span class="asset-badge shareware">Shareware</span></td></tr>
+              <tr><td>Full Artwork Tiles</td><td>TILES000.ART &ndash; TILES017.ART</td><td><span class="asset-badge shareware">Ep 1 Only (TILES000)</span></td></tr>
+              <tr><td>Expansions</td><td>CRYPTIC.INI, CP01&ndash;10.MAP, CPSND.RFF</td><td><span class="asset-badge missing">Not Found</span></td></tr>
+              <tr><td>CD Ambient Audio</td><td>blood02.ogg &ndash; blood09.ogg (or trackXX.ogg)</td><td><span class="asset-badge shareware">MIDI Fallback</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="mp-row" style="justify-content: space-between; margin-bottom: 0;">
+          <button class="mp-action-btn secondary" style="font-size: 0.8rem; padding: 6px 10px;" onclick="NotBloodAssets.audit()">Re-scan Assets</button>
+          <button class="mp-action-btn secondary" style="font-size: 0.8rem; padding: 6px 10px; color: #ff8080;" onclick="NotBloodAssets.clearAssets()">Clear Custom Assets (Reset)</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Bloodbath Multiplayer Lobby Modal -->
     <div id="mp-modal">
@@ -1009,6 +1188,14 @@
       }
 
       window.addEventListener('keydown', function(e) {
+        var assetsModal = document.getElementById('assets-modal');
+        if (assetsModal && assetsModal.classList.contains('open')) {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            NotBloodAssets.closeModal();
+            return;
+          }
+        }
         if (modal.classList.contains('open')) {
           if (e.key === 'Escape') {
             e.stopPropagation();
@@ -1038,6 +1225,465 @@
       };
     })();
     window.NotBloodNet = NotBloodNet;
+
+    /* =========================================================================
+       Retail Asset Manager & Audio Normalizer (window.NotBloodAssets)
+       ========================================================================= */
+    var NotBloodAssets = (function() {
+      var modal = document.getElementById('assets-modal');
+      var dropzone = document.getElementById('asset-dropzone');
+      var restartBanner = document.getElementById('asset-restart-banner');
+      var progressRow = document.getElementById('asset-progress-row');
+      var progressBar = document.getElementById('asset-progress-bar');
+      var progressPct = document.getElementById('asset-progress-pct');
+      var progressLabel = document.getElementById('asset-progress-label');
+      var auditBody = document.getElementById('asset-audit-body');
+      var assetsBtn = document.getElementById('assets-btn');
+      var userDir = '/home/web_user/.config/notblood';
+
+      var hasRetailAssets = false;
+
+      function openModal() {
+        if (document.pointerLockElement) document.exitPointerLock?.();
+        if (modal) modal.classList.add('open');
+        audit();
+      }
+
+      function closeModal() {
+        if (modal) modal.classList.remove('open');
+        if (gameStarted) canvas.focus();
+      }
+
+      function restartNow() {
+        if (typeof Module !== 'undefined' && Module._wasm_soft_restart) {
+          Module._wasm_soft_restart();
+          showToast('Restarting game engine with retail assets...');
+          closeModal();
+        } else {
+          window.location.reload();
+        }
+      }
+
+      async function unzipBuffer(arrayBuffer) {
+        var view = new DataView(arrayBuffer);
+        var uint8 = new Uint8Array(arrayBuffer);
+        var files = [];
+        var i = 0;
+        var len = arrayBuffer.byteLength;
+        while (i + 30 <= len) {
+          var sig = view.getUint32(i, true);
+          if (sig !== 0x04034b50) break;
+          var method = view.getUint16(i + 8, true);
+          var compSize = view.getUint32(i + 18, true);
+          var nameLen = view.getUint16(i + 26, true);
+          var extraLen = view.getUint16(i + 28, true);
+          var nameBytes = uint8.subarray(i + 30, i + 30 + nameLen);
+          var fileName = new TextDecoder('utf-8').decode(nameBytes);
+          var dataStart = i + 30 + nameLen + extraLen;
+          var dataEnd = dataStart + compSize;
+          if (dataEnd > len) break;
+          var rawData = uint8.subarray(dataStart, dataEnd);
+          if (!fileName.endsWith('/')) {
+            if (method === 0) {
+              files.push({ name: fileName, data: rawData });
+            } else if (method === 8 && typeof DecompressionStream !== 'undefined') {
+              try {
+                var ds = new DecompressionStream('deflate-raw');
+                var writer = ds.writable.getWriter();
+                writer.write(rawData);
+                writer.close();
+                var reader = ds.readable.getReader();
+                var chunks = [];
+                var total = 0;
+                while (true) {
+                  var res = await reader.read();
+                  if (res.done) break;
+                  chunks.push(res.value);
+                  total += res.value.length;
+                }
+                var out = new Uint8Array(total);
+                var pos = 0;
+                for (var j = 0; j < chunks.length; j++) {
+                  out.set(chunks[j], pos);
+                  pos += chunks[j].length;
+                }
+                files.push({ name: fileName, data: out });
+              } catch (e) {
+                console.warn('Decompress failed for ' + fileName, e);
+              }
+            }
+          }
+          i = dataEnd;
+        }
+        return files;
+      }
+
+      function ensureDir(path) {
+        try { FS.mkdirTree(path); } catch (e) {}
+      }
+
+      function writeOneFile(relName, uint8) {
+        var baseName = relName.split(/[\\/]/).pop();
+        if (!baseName) return;
+        var upper = baseName.toUpperCase();
+        ensureDir(userDir);
+
+        // Normalize CD audio track names: both bloodXX.ogg and trackXX.ogg
+        var trackMatch = upper.match(/^(?:TRACK|BLOOD)0?([2-9])\.OGG$/);
+        if (trackMatch) {
+          var num = trackMatch[1];
+          var bName = 'blood0' + num + '.ogg';
+          var tName = 'track0' + num + '.ogg';
+          FS.writeFile(userDir + '/' + bName, uint8);
+          FS.writeFile(userDir + '/' + tName, uint8);
+          return;
+        }
+
+        // Standard Blood / Cryptic Passage asset
+        FS.writeFile(userDir + '/' + upper, uint8);
+      }
+
+      async function ingestFileList(fileObjects) {
+        if (!fileObjects || !fileObjects.length) return;
+        if (progressRow) progressRow.style.display = 'block';
+        if (restartBanner) restartBanner.style.display = 'none';
+
+        var total = fileObjects.length;
+        var savedCount = 0;
+
+        for (var idx = 0; idx < total; idx++) {
+          var item = fileObjects[idx];
+          var pct = Math.round(((idx + 1) / total) * 100);
+          if (progressBar) progressBar.style.width = pct + '%';
+          if (progressPct) progressPct.textContent = pct + '%';
+          if (progressLabel) progressLabel.textContent = 'Processing: ' + (item.name || 'file ' + (idx + 1));
+
+          try {
+            var buf;
+            if (item.data) {
+              buf = item.data;
+            } else if (item.file) {
+              buf = new Uint8Array(await item.file.arrayBuffer());
+            }
+
+            if (item.name && item.name.toLowerCase().endsWith('.zip')) {
+              if (progressLabel) progressLabel.textContent = 'Unpacking ZIP archive: ' + item.name;
+              var unzipped = await unzipBuffer(buf.buffer || buf);
+              for (var z = 0; z < unzipped.length; z++) {
+                writeOneFile(unzipped[z].name, unzipped[z].data);
+                savedCount++;
+              }
+            } else {
+              writeOneFile(item.name, buf);
+              savedCount++;
+            }
+          } catch (err) {
+            console.error('Error saving asset ' + item.name, err);
+          }
+        }
+
+        if (progressLabel) progressLabel.textContent = 'Flushing to IndexedDB storage...';
+        if (typeof FS !== 'undefined' && FS.syncfs) {
+          FS.syncfs(false, function(err) {
+            if (progressRow) progressRow.style.display = 'none';
+            if (err) {
+              showToast('Error persisting assets: ' + err);
+            } else {
+              showToast(savedCount + ' asset files persisted to browser storage!');
+              if (restartBanner) restartBanner.style.display = 'flex';
+              audit();
+            }
+          });
+        } else {
+          if (progressRow) progressRow.style.display = 'none';
+          if (restartBanner) restartBanner.style.display = 'flex';
+          audit();
+        }
+      }
+
+      function handleFileInput(files) {
+        if (!files || !files.length) return;
+        var list = [];
+        for (var i = 0; i < files.length; i++) {
+          list.push({ name: files[i].name, file: files[i] });
+        }
+        ingestFileList(list);
+      }
+
+      async function traverseEntry(entry) {
+        if (entry.isFile) {
+          return new Promise(function(resolve) {
+            entry.file(function(file) {
+              resolve([{ name: entry.fullPath || file.name, file: file }]);
+            }, function() { resolve([]); });
+          });
+        } else if (entry.isDirectory) {
+          var reader = entry.createReader();
+          var entries = [];
+          var readBatch = async function() {
+            return new Promise(function(resolve) {
+              reader.readEntries(function(results) {
+                resolve(results);
+              }, function() { resolve([]); });
+            });
+          };
+          var batch;
+          do {
+            batch = await readBatch();
+            if (batch && batch.length) entries = entries.concat(batch);
+          } while (batch && batch.length > 0);
+
+          var allFiles = [];
+          for (var idx = 0; idx < entries.length; idx++) {
+            var subFiles = await traverseEntry(entries[idx]);
+            allFiles = allFiles.concat(subFiles);
+          }
+          return allFiles;
+        }
+        return [];
+      }
+
+      if (dropzone) {
+        dropzone.addEventListener('dragover', function(e) {
+          e.preventDefault();
+          dropzone.classList.add('dragover');
+        });
+        dropzone.addEventListener('dragleave', function() {
+          dropzone.classList.remove('dragover');
+        });
+        dropzone.addEventListener('drop', async function(e) {
+          e.preventDefault();
+          dropzone.classList.remove('dragover');
+          var items = e.dataTransfer.items;
+          var fileList = [];
+          if (items && items.length && items[0].webkitGetAsEntry) {
+            for (var i = 0; i < items.length; i++) {
+              var entry = items[i].webkitGetAsEntry();
+              if (entry) {
+                var found = await traverseEntry(entry);
+                fileList = fileList.concat(found);
+              }
+            }
+          } else if (e.dataTransfer.files) {
+            for (var j = 0; j < e.dataTransfer.files.length; j++) {
+              var f = e.dataTransfer.files[j];
+              fileList.push({ name: f.name, file: f });
+            }
+          }
+          ingestFileList(fileList);
+        });
+      }
+
+      function checkUserFile(name) {
+        if (typeof FS === 'undefined') return false;
+        try {
+          var st = FS.stat(userDir + '/' + name);
+          return st && st.size > 0;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function audit() {
+        if (!auditBody || typeof FS === 'undefined') return;
+
+        // Base game
+        var hasRFF = checkUserFile('BLOOD.RFF');
+        var baseStatus = hasRFF
+          ? '<span class="asset-badge found">Retail Active</span>'
+          : '<span class="asset-badge shareware">Shareware Base</span>';
+
+        // ART Tiles
+        var artFound = 0;
+        for (var i = 1; i <= 17; i++) {
+          var art = 'TILES' + (i < 10 ? '00' : '0') + i + '.ART';
+          if (checkUserFile(art)) artFound++;
+        }
+        var artStatus = (artFound >= 15)
+          ? '<span class="asset-badge found">All ' + (artFound + 1) + '/18 ART Files</span>'
+          : (artFound > 0
+              ? '<span class="asset-badge shareware">Partial (' + artFound + '/17 ART)</span>'
+              : '<span class="asset-badge shareware">Shareware (TILES000 only)</span>');
+
+        // Expansions (Cryptic Passage & Plasma Pak)
+        var hasCrypticIni = checkUserFile('CRYPTIC.INI');
+        var hasCrypticMap = checkUserFile('CP01.MAP');
+        var hasPlasma = false;
+        if (checkUserFile('BLOOD.INI')) {
+          try {
+            var iniText = FS.readFile(userDir + '/BLOOD.INI', { encoding: 'utf8' });
+            if (iniText.indexOf('[Episode5]') !== -1 || iniText.indexOf('[Episode6]') !== -1) {
+              hasPlasma = true;
+            }
+          } catch (e) {}
+        }
+
+        var expStatus = '';
+        if (hasCrypticIni && hasPlasma) {
+          expStatus = '<span class="asset-badge found">Cryptic Passage &amp; Plasma Pak</span>';
+        } else if (hasCrypticIni || hasCrypticMap) {
+          expStatus = '<span class="asset-badge found">Cryptic Passage</span>';
+        } else if (hasPlasma) {
+          expStatus = '<span class="asset-badge found">Plasma Pak (Ep 5 &amp; 6)</span>';
+        } else {
+          expStatus = '<span class="asset-badge missing">Not Installed</span>';
+        }
+
+        // CD Audio
+        var audioCount = 0;
+        for (var t = 2; t <= 9; t++) {
+          if (checkUserFile('blood0' + t + '.ogg') || checkUserFile('track0' + t + '.ogg')) {
+            audioCount++;
+          }
+        }
+        var audioStatus = (audioCount >= 7)
+          ? '<span class="asset-badge found">' + audioCount + ' OGG Ambient Tracks</span>'
+          : (audioCount > 0
+              ? '<span class="asset-badge shareware">' + audioCount + ' Tracks (Partial)</span>'
+              : '<span class="asset-badge shareware">MIDI Synth Fallback</span>');
+
+        auditBody.innerHTML =
+          '<tr><td>Base Game Data</td><td>BLOOD.RFF, SOUNDS.RFF, GUI.RFF</td><td>' + baseStatus + '</td></tr>' +
+          '<tr><td>Full Artwork Tiles</td><td>TILES000.ART &ndash; TILES017.ART</td><td>' + artStatus + '</td></tr>' +
+          '<tr><td>Expansions</td><td>CRYPTIC.INI, CP01&ndash;10.MAP, Plasma Pak</td><td>' + expStatus + '</td></tr>' +
+          '<tr><td>CD Ambient Audio</td><td>blood02.ogg &ndash; blood09.ogg (or trackXX.ogg)</td><td>' + audioStatus + '</td></tr>';
+
+        hasRetailAssets = (hasRFF || artFound >= 10);
+        if (assetsBtn) {
+          if (hasRetailAssets) {
+            assetsBtn.textContent = 'Assets: Retail [Active]';
+            assetsBtn.classList.add('active-badge');
+          } else {
+            assetsBtn.textContent = 'Assets: Shareware';
+            assetsBtn.classList.remove('active-badge');
+          }
+        }
+      }
+
+      function clearAssets() {
+        if (!confirm('Are you sure you want to delete all ingested retail assets from browser storage? The game will revert to Shareware Episode 1.')) return;
+        if (typeof FS === 'undefined') return;
+        try {
+          var files = FS.readdir(userDir);
+          for (var i = 0; i < files.length; i++) {
+            var f = files[i];
+            if (f === '.' || f === '..') continue;
+            var u = f.toUpperCase();
+            if (u.endsWith('.ART') || u.endsWith('.RFF') || u.endsWith('.DAT') || u.endsWith('.MAP') || u.endsWith('.INI') || u.endsWith('.OGG')) {
+              try { FS.unlink(userDir + '/' + f); } catch (e) {}
+            }
+          }
+          if (FS.syncfs) {
+            FS.syncfs(false, function() {
+              showToast('Retail assets cleared from storage.');
+              audit();
+              restartNow();
+            });
+          }
+        } catch (e) {
+          showToast('Error clearing assets: ' + e);
+        }
+      }
+
+      return {
+        openModal: openModal,
+        closeModal: closeModal,
+        restartNow: restartNow,
+        handleFileInput: handleFileInput,
+        audit: audit,
+        clearAssets: clearAssets,
+        hasRetail: function() { return hasRetailAssets; }
+      };
+    })();
+    window.NotBloodAssets = NotBloodAssets;
+
+    /* =========================================================================
+       Top Bar Campaign/Episode Controller & Performance HUD (window.NotBloodUI)
+       ========================================================================= */
+    var NotBloodUI = (function() {
+      var hudElem = document.getElementById('hud-box');
+      var campSelect = document.getElementById('campaign-select');
+      var epSelect = document.getElementById('episode-select');
+
+      var lastTime = performance.now();
+      var frames = 0;
+      var fps = 60;
+      var frameTimeMs = 16.6;
+
+      function updateHUD() {
+        requestAnimationFrame(updateHUD);
+        var now = performance.now();
+        frames++;
+        var delta = now - lastTime;
+        if (delta >= 500) {
+          fps = Math.round((frames * 1000) / delta);
+          frameTimeMs = (delta / frames).toFixed(1);
+          frames = 0;
+          lastTime = now;
+          if (hudElem) {
+            var memMb = (typeof Module !== 'undefined' && Module.HEAPU8)
+              ? Math.round(Module.HEAPU8.byteLength / (1024 * 1024))
+              : 256;
+            hudElem.textContent = 'FPS: ' + fps + ' | ' + frameTimeMs + 'ms | ' + memMb + 'MB';
+          }
+        }
+      }
+      requestAnimationFrame(updateHUD);
+
+      function onCampaignChange(iniName) {
+        if (iniName === 'CRYPTIC.INI' && !NotBloodAssets.hasRetail()) {
+          showToast('Cryptic Passage requires retail assets. Please drop CRYPTIC files into Asset Manager.');
+          NotBloodAssets.openModal();
+        }
+        if (typeof Module !== 'undefined' && Module._wasm_select_campaign) {
+          var len = lengthBytesUTF8(iniName) + 1;
+          var ptr = Module._malloc(len);
+          stringToUTF8(iniName, ptr, len);
+          Module._wasm_select_campaign(ptr);
+          Module._free(ptr);
+          showToast('Active Campaign: ' + iniName);
+        }
+      }
+
+      function onEpisodeChange(epNumStr) {
+        var epNum = parseInt(epNumStr, 10);
+        if (epNum > 1 && !NotBloodAssets.hasRetail()) {
+          showToast('Episodes 2–6 require retail assets. Please drop retail game files into Asset Manager.');
+          NotBloodAssets.openModal();
+          if (epSelect) epSelect.value = '1';
+          return;
+        }
+        if (typeof Module !== 'undefined' && Module._wasm_select_episode) {
+          Module._wasm_select_episode(epNum - 1);
+          showToast('Selected Episode ' + epNum);
+        }
+      }
+
+      function checkUrlParams() {
+        var params = new URLSearchParams(window.location.search);
+        var camp = params.get('campaign');
+        var ep = params.get('episode');
+        if (camp) {
+          var ini = camp.toLowerCase().includes('cryptic') ? 'CRYPTIC.INI' : 'BLOOD.INI';
+          if (campSelect) campSelect.value = ini;
+          setTimeout(function() { onCampaignChange(ini); }, 500);
+        }
+        if (ep) {
+          if (epSelect) epSelect.value = ep;
+          setTimeout(function() { onEpisodeChange(ep); }, 600);
+        }
+      }
+
+      return {
+        onCampaignChange: onCampaignChange,
+        onEpisodeChange: onEpisodeChange,
+        init: function() {
+          checkUrlParams();
+          NotBloodAssets.audit();
+        }
+      };
+    })();
+    window.NotBloodUI = NotBloodUI;
 
     /* =========================================================================
        PC Gamepad API Poller & Dual-Rumble Haptics (window.NotBloodGamepad)
@@ -1229,6 +1875,9 @@
         statusElem.textContent = "Engine initialized!";
         progressContainer.style.display = 'none';
         playBtn.style.display = 'block';
+        if (typeof NotBloodUI !== 'undefined') {
+          NotBloodUI.init();
+        }
       }],
       syncFS: function(reason) {
         syncIDBFS(reason);
@@ -1285,6 +1934,11 @@
     script.src = (window.location.pathname.endsWith('/') || window.location.pathname.endsWith('index.html'))
       ? (window.location.pathname.indexOf('platform/emscripten') !== -1 ? '../../notblood.js' : 'notblood.js')
       : 'notblood.js';
+    script.onerror = function() {
+      statusElem.textContent = 'Error: notblood.js not found. Please compile with: make blood PLATFORM=EMSCRIPTEN';
+      statusElem.style.color = '#ff4d4d';
+      if (progressBar) progressBar.style.backgroundColor = '#ff4d4d';
+    };
     document.body.appendChild(script);
   </script>
 </body>

@@ -2,7 +2,7 @@
  * softsurface.cpp
  *  An 8-bit rendering surface that can quickly upscale and blit 8-bit paletted buffers to an external 32-bit buffer.
  *
- * Copyright © 2018, Alex Dawson. All rights reserved.
+ * Copyright (c) 2018, Alex Dawson. All rights reserved.
  */
 
 #include "softsurface.h"
@@ -79,6 +79,10 @@ bool softsurface_initialize(vec2_t bufferResolution,
     return true;
 }
 
+static uint8_t s_lastPalette[1024];
+static uint32_t s_lastRedMask = 0, s_lastGreenMask = 0, s_lastBlueMask = 0;
+static bool s_hasCachedPalette = false;
+
 void softsurface_destroy()
 {
     if (!buffer)
@@ -94,6 +98,7 @@ void softsurface_destroy()
 
     bufferRes = {};
     destBufferRes = {};
+    s_hasCachedPalette = false;
 }
 
 void softsurface_setPalette(void* pPalette,
@@ -105,6 +110,21 @@ void softsurface_setPalette(void* pPalette,
         return;
     if (!pPalette)
         return;
+
+    if (s_hasCachedPalette &&
+        destRedMask == s_lastRedMask &&
+        destGreenMask == s_lastGreenMask &&
+        destBlueMask == s_lastBlueMask &&
+        memcmp(s_lastPalette, pPalette, sizeof(s_lastPalette)) == 0)
+    {
+        return;
+    }
+
+    memcpy(s_lastPalette, pPalette, sizeof(s_lastPalette));
+    s_lastRedMask = destRedMask;
+    s_lastGreenMask = destGreenMask;
+    s_lastBlueMask = destBlueMask;
+    s_hasCachedPalette = true;
 
     uint32_t destRedShift = countTrailingZeros(destRedMask);
     uint32_t destRedLoss = 8 - countTrailingZeros((destRedMask>>destRedShift)+1);
