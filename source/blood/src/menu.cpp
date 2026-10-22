@@ -1503,6 +1503,8 @@ void SetupEpisodeMenu(void)
     for (int i = 0; i < gEpisodeCount; i++)
     {
         EPISODEINFO *pEpisode = &gEpisodeInfo[i];
+        if (pEpisode->nLevels <= 0 || !pEpisode->levelsInfo[0].Filename[0])
+            continue;
         if (!pEpisode->bloodbath || gGameOptions.nGameType != kGameTypeSinglePlayer)
             nOffset -= 10;
     }
@@ -1511,6 +1513,8 @@ void SetupEpisodeMenu(void)
     for (int i = 0; i < gEpisodeCount; i++)
     {
         EPISODEINFO *pEpisode = &gEpisodeInfo[i];
+        if (pEpisode->nLevels <= 0 || !pEpisode->levelsInfo[0].Filename[0])
+            continue;
         if (!pEpisode->bloodbath || gGameOptions.nGameType != kGameTypeSinglePlayer)
         {
             if (j >= ARRAY_SSIZE(itemEpisodes))
@@ -1532,7 +1536,7 @@ void SetupEpisodeMenu(void)
             bool first = j == 0;
             menuEpisode.Add(&itemEpisodes[j], first);
             if (first)
-                SetupLevelMenuItem(j);
+                SetupLevelMenuItem(i);
             j++;
         }
     }

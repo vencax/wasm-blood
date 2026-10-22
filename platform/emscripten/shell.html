@@ -563,12 +563,7 @@
           <div class="side-field" style="margin-top: 8px;">
             <label for="episode-select">Active Episode</label>
             <select id="episode-select" class="side-select" onchange="NotBloodUI.onEpisodeChange(this.value)">
-              <option value="1">Ep 1: They Shall Not Pass</option>
-              <option value="2">Ep 2: Even Death May Die</option>
-              <option value="3">Ep 3: Farewell to Arms</option>
-              <option value="4">Ep 4: Dead Reckoning</option>
-              <option value="5">Ep 5: Post Mortem (Plasma)</option>
-              <option value="6">Ep 6: Extra / Bloodbath</option>
+              <option value="1">Ep 1: The Way of All Flesh</option>
             </select>
           </div>
         </div>
@@ -651,6 +646,17 @@
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
           <span style="font-size: 0.78rem; color: #aaa; text-transform: uppercase;">Current Status:</span>
           <button id="assets-btn" class="asset-badge shareware" onclick="NotBloodAssets.audit()" title="Retail Asset Status (Click to Re-scan)">Assets: Shareware</button>
+        </div>
+
+        <!-- Server-Hosted Retail Assets Banner -->
+        <div id="server-assets-box" class="side-section" style="margin-bottom: 12px; display: none;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+              <div style="font-size: 0.74rem; text-transform: uppercase; color: #ffb703; font-weight: bold;">Server Host Assets</div>
+              <div id="server-assets-info" style="font-size: 0.76rem; color: #ccc; margin-top: 2px;">Checking server...</div>
+            </div>
+            <button id="server-sync-btn" class="mp-action-btn secondary" style="font-size: 0.75rem; padding: 4px 8px;" onclick="NotBloodAssets.manualServerSync()">Sync from Server</button>
+          </div>
         </div>
 
         <div id="asset-restart-banner">
@@ -758,6 +764,7 @@
         saveToast.classList.remove('show');
       }, 2800);
     }
+    window.showToast = showToast;
 
     function toggleAspectRatio() {
       isAspect43 = !isAspect43;
@@ -1683,26 +1690,46 @@
         }
       }
 
+      function getUserFileSize(name) {
+        try {
+          var st = FS.stat(userDir + '/' + name);
+          return (st && st.size) ? st.size : 0;
+        } catch (e) {
+          return 0;
+        }
+      }
+
       function audit() {
         if (!auditBody || typeof FS === 'undefined') return;
 
         // Base game
-        var hasRFF = checkUserFile('BLOOD.RFF');
-        var baseStatus = hasRFF
-          ? '<span class="asset-badge found">Retail Active</span>'
-          : '<span class="asset-badge shareware">Shareware Base</span>';
+        var rffSize = getUserFileSize('BLOOD.RFF');
+        var hasRetailRFF = (rffSize >= 6 * 1024 * 1024);
+        var hasSharewareRFF = (rffSize > 0 && !hasRetailRFF);
+        var hasShareArt = checkUserFile('SHARE000.ART');
+
+        var baseStatus = '';
+        if (hasRetailRFF) {
+          baseStatus = '<span class="asset-badge found">Retail Active (' + (rffSize / (1024 * 1024)).toFixed(1) + ' MB)</span>';
+        } else if (hasSharewareRFF) {
+          baseStatus = '<span class="asset-badge shareware">Shareware Base (' + (rffSize / (1024 * 1024)).toFixed(1) + ' MB &ndash; Retail requires ~9.2MB)</span>';
+        } else {
+          baseStatus = '<span class="asset-badge shareware">Shareware Base (Default)</span>';
+        }
 
         // ART Tiles
         var artFound = 0;
-        for (var i = 1; i <= 17; i++) {
+        for (var i = 0; i <= 17; i++) {
           var art = 'TILES' + (i < 10 ? '00' : '0') + i + '.ART';
           if (checkUserFile(art)) artFound++;
         }
         var artStatus = (artFound >= 15)
-          ? '<span class="asset-badge found">All ' + (artFound + 1) + '/18 ART Files</span>'
+          ? '<span class="asset-badge found">All ' + artFound + '/18 ART Files</span>'
           : (artFound > 0
-              ? '<span class="asset-badge shareware">Partial (' + artFound + '/17 ART)</span>'
-              : '<span class="asset-badge shareware">Shareware (TILES000 only)</span>');
+              ? '<span class="asset-badge shareware">Partial (' + artFound + '/18 ART)</span>'
+              : (hasShareArt
+                  ? '<span class="asset-badge shareware">Shareware (SHARE000.ART only)</span>'
+                  : '<span class="asset-badge shareware">Shareware (Default)</span>'));
 
         // Expansions (Cryptic Passage & Plasma Pak)
         var hasCrypticIni = checkUserFile('CRYPTIC.INI');
@@ -1747,15 +1774,148 @@
           '<tr><td>Expansions</td><td>CRYPTIC.INI, CP01&ndash;10.MAP, Plasma Pak</td><td>' + expStatus + '</td></tr>' +
           '<tr><td>CD Ambient Audio</td><td>blood02.ogg &ndash; blood09.ogg (or trackXX.ogg)</td><td>' + audioStatus + '</td></tr>';
 
-        hasRetailAssets = (hasRFF || artFound >= 10);
+        hasRetailAssets = (hasRetailRFF && artFound >= 10);
         if (assetsBtn) {
           if (hasRetailAssets) {
             assetsBtn.textContent = 'Assets: Retail [Active]';
             assetsBtn.classList.add('active-badge');
+          } else if (hasSharewareRFF || hasShareArt) {
+            assetsBtn.textContent = 'Assets: Shareware (Retail needed for Ep 2–4)';
+            assetsBtn.classList.remove('active-badge');
           } else {
             assetsBtn.textContent = 'Assets: Shareware';
             assetsBtn.classList.remove('active-badge');
           }
+        }
+        if (window.NotBloodUI && window.NotBloodUI.refreshEpisodeOptions) {
+          window.NotBloodUI.refreshEpisodeOptions();
+        }
+        checkServerStatusSilent();
+      }
+
+      function updateServerInfo(available, total, missingCount) {
+        var box = document.getElementById('server-assets-box');
+        var info = document.getElementById('server-assets-info');
+        var syncBtn = document.getElementById('server-sync-btn');
+        if (!box || !info) return;
+        if (available) {
+          box.style.display = 'block';
+          if (missingCount === 0) {
+            info.innerHTML = '<span style="color: #70e000;">&#10004; All ' + total + ' retail files synchronized</span>';
+            if (syncBtn) syncBtn.textContent = 'Re-sync';
+          } else {
+            info.innerHTML = '<span style="color: #ffb703;">' + missingCount + ' of ' + total + ' files available to download</span>';
+            if (syncBtn) syncBtn.textContent = 'Sync (' + missingCount + ')';
+          }
+        } else {
+          box.style.display = 'none';
+        }
+      }
+
+      function checkServerStatusSilent() {
+        fetch('/api/retail-assets').then(function(res) {
+          if (!res.ok) {
+            updateServerInfo(false, 0, 0);
+            return;
+          }
+          return res.json();
+        }).then(function(data) {
+          if (!data || !data.available || !data.files) {
+            updateServerInfo(false, 0, 0);
+            return;
+          }
+          var missing = 0;
+          for (var i = 0; i < data.files.length; i++) {
+            var fn = data.files[i].name.toUpperCase();
+            if (!checkUserFile(fn) || getUserFileSize(fn) !== data.files[i].size) missing++;
+          }
+          updateServerInfo(true, data.files.length, missing);
+        }).catch(function() {
+          updateServerInfo(false, 0, 0);
+        });
+      }
+
+      async function syncServerAssets(onProgress) {
+        try {
+          var res = await fetch('/api/retail-assets');
+          if (!res.ok) {
+            updateServerInfo(false, 0, 0);
+            return { success: false, reason: 'HTTP ' + res.status };
+          }
+          var data = await res.json();
+          if (!data || !data.available || !data.files || !data.files.length) {
+            updateServerInfo(false, 0, 0);
+            return { success: false, reason: 'No retail assets hosted on server' };
+          }
+
+          var serverFiles = data.files;
+          var missing = [];
+          for (var i = 0; i < serverFiles.length; i++) {
+            var sf = serverFiles[i];
+            var upper = sf.name.toUpperCase();
+            if (!checkUserFile(upper) || getUserFileSize(upper) !== sf.size) {
+              missing.push(sf);
+            }
+          }
+
+          updateServerInfo(true, serverFiles.length, missing.length);
+
+          if (!missing.length) {
+            console.log('[NotBlood Assets] All ' + serverFiles.length + ' server retail assets verified in IndexedDB.');
+            audit();
+            return { success: true, count: serverFiles.length, downloaded: 0 };
+          }
+
+          console.log('[NotBlood Assets] Downloading ' + missing.length + ' missing retail assets from server...');
+          var downloaded = 0;
+          for (var j = 0; j < missing.length; j++) {
+            var f = missing[j];
+            if (onProgress) {
+              var pct = Math.round(((j) / missing.length) * 100);
+              onProgress(pct, 'Downloading ' + f.name + ' (' + (j + 1) + '/' + missing.length + ')...');
+            }
+            var fileRes = await fetch(f.url);
+            if (!fileRes.ok) throw new Error('Failed to download ' + f.name + ': HTTP ' + fileRes.status);
+            var arrayBuf = await fileRes.arrayBuffer();
+            writeOneFile(f.name, new Uint8Array(arrayBuf));
+            downloaded++;
+          }
+
+          if (onProgress) {
+            onProgress(100, 'Saving retail assets to IndexedDB...');
+          }
+
+          await new Promise(function(resolve) {
+            if (typeof FS !== 'undefined' && FS.syncfs) {
+              FS.syncfs(false, function(err) {
+                if (err) console.error('[NotBlood Assets] syncfs error:', err);
+                resolve();
+              });
+            } else {
+              resolve();
+            }
+          });
+
+          updateServerInfo(true, serverFiles.length, 0);
+          audit();
+          showToast(downloaded + ' retail assets downloaded from server!');
+          return { success: true, count: serverFiles.length, downloaded: downloaded };
+        } catch (e) {
+          console.warn('[NotBlood Assets] Server retail sync skipped:', e);
+          return { success: false, reason: e.message };
+        }
+      }
+
+      async function manualServerSync() {
+        var syncBtn = document.getElementById('server-sync-btn');
+        if (syncBtn) syncBtn.disabled = true;
+        showToast('Checking server for retail assets...');
+        var res = await syncServerAssets(function(pct, text) {
+          showToast(text + ' (' + pct + '%)');
+        });
+        if (syncBtn) syncBtn.disabled = false;
+        if (res.success && res.downloaded > 0) {
+          if (restartBanner) restartBanner.style.display = 'flex';
         }
       }
 
@@ -1791,7 +1951,10 @@
         handleFileInput: handleFileInput,
         audit: audit,
         clearAssets: clearAssets,
-        hasRetail: function() { return hasRetailAssets; }
+        hasRetail: function() { return hasRetailAssets; },
+        syncServerAssets: syncServerAssets,
+        manualServerSync: manualServerSync,
+        writeOneFile: writeOneFile
       };
     })();
     window.NotBloodAssets = NotBloodAssets;
@@ -1844,15 +2007,53 @@
         }
       }
 
+      function refreshEpisodeOptions() {
+        if (!epSelect) return;
+        var isRetail = NotBloodAssets.hasRetail();
+        var currentVal = epSelect.value || '1';
+        epSelect.innerHTML = '';
+
+        var opt1 = document.createElement('option');
+        opt1.value = '1';
+        opt1.textContent = 'Ep 1: The Way of All Flesh';
+        epSelect.appendChild(opt1);
+
+        if (isRetail) {
+          var retailEps = [
+            { val: '2', title: 'Ep 2: Even Death May Die' },
+            { val: '3', title: 'Ep 3: Farewell to Arms' },
+            { val: '4', title: 'Ep 4: Dead Reckoning' },
+            { val: '5', title: 'Ep 5: Post Mortem (Plasma)' },
+            { val: '6', title: 'Ep 6: Extra / Bloodbath' }
+          ];
+          retailEps.forEach(function(ep) {
+            var opt = document.createElement('option');
+            opt.value = ep.val;
+            opt.textContent = ep.title;
+            epSelect.appendChild(opt);
+          });
+          if (currentVal && epSelect.querySelector('option[value="' + currentVal + '"]')) {
+            epSelect.value = currentVal;
+          }
+        } else {
+          epSelect.value = '1';
+        }
+      }
+
       function onEpisodeChange(epNumStr) {
         var epNum = parseInt(epNumStr, 10);
         if (epNum > 1 && !NotBloodAssets.hasRetail()) {
-          showToast('Episodes 2–6 require retail assets. Please drop retail game files into Asset Manager.');
+          showToast('Episodes 2–6 require full retail game files (BLOOD.RFF ~9.2MB and TILES*.ART).');
           NotBloodAssets.openModal();
           if (epSelect) epSelect.value = '1';
           return;
         }
         if (typeof Module !== 'undefined' && Module._wasm_select_episode) {
+          if (Module._wasm_is_episode_valid && Module._wasm_is_episode_valid(epNum - 1) === 0) {
+            showToast('Episode ' + epNum + ' is not available in the current game files.');
+            if (epSelect) epSelect.value = '1';
+            return;
+          }
           Module._wasm_select_episode(epNum - 1);
           showToast('Selected Episode ' + epNum);
         }
@@ -1876,7 +2077,9 @@
       return {
         onCampaignChange: onCampaignChange,
         onEpisodeChange: onEpisodeChange,
+        refreshEpisodeOptions: refreshEpisodeOptions,
         init: function() {
+          refreshEpisodeOptions();
           checkUrlParams();
           NotBloodAssets.audit();
         }
@@ -2060,10 +2263,23 @@
           FS.syncfs(true, function(err) {
             if (err) {
               console.error('[NotBlood IDBFS] Error populating from IndexedDB:', err);
+              Module.removeRunDependency('idbfs_sync');
             } else {
               console.log('[NotBlood IDBFS] Persistent storage synchronized from IndexedDB.');
+              if (window.NotBloodAssets && NotBloodAssets.syncServerAssets) {
+                NotBloodAssets.syncServerAssets(function(pct, text) {
+                  if (statusElem) statusElem.textContent = text;
+                  if (progressBar) progressBar.style.width = pct + '%';
+                }).then(function() {
+                  Module.removeRunDependency('idbfs_sync');
+                }).catch(function(e) {
+                  console.warn('[NotBlood IDBFS] syncServerAssets error:', e);
+                  Module.removeRunDependency('idbfs_sync');
+                });
+              } else {
+                Module.removeRunDependency('idbfs_sync');
+              }
             }
-            Module.removeRunDependency('idbfs_sync');
           });
         } catch (e) {
           console.error('[NotBlood IDBFS] Mount failed:', e);

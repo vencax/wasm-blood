@@ -797,8 +797,24 @@ void StartLevel(GAMEOPTIONS *pOpt)
     drawLoadingScreen(gStatsPicnum);
     if (dbLoadMap(pOpt->zLevelName,(int*)&startpos.x,(int*)&startpos.y,(int*)&startpos.z,&startang,&startsectnum,(unsigned int*)&pOpt->uMapCRC))
     {
+#ifdef __EMSCRIPTEN__
+        LOG_F(ERROR, "Failed to load map '%s', returning to main menu", pOpt->zLevelName);
+        gQuitGame = false;
+        gGameStarted = 0;
+        gRestartGame = 1;
+        levelSetupOptions(0, 0);
+        gGameMenuMgr.Push(&menuMain, -1);
+        viewSetMessage("ERROR: Could not load map file.", 10, MESSAGE_PRIORITY_INI);
+        EM_ASM({
+            if (typeof window !== 'undefined' && window.showToast) {
+                window.showToast('Error: Failed to load map (' + UTF8ToString($0) + ')');
+            }
+        }, pOpt->zLevelName);
+        return;
+#else
         gQuitGame = true;
         return;
+#endif
     }
     gWeather.Restart();
     gWeather.LoadPreset(pOpt->nEpisode, pOpt->nLevel, pOpt->uMapCRC);
@@ -2583,12 +2599,42 @@ EMSCRIPTEN_KEEPALIVE void wasm_select_episode(int episodeId)
 {
     if (episodeId >= 0 && episodeId < gEpisodeCount)
     {
+        if (gEpisodeInfo[episodeId].nLevels <= 0 || !gEpisodeInfo[episodeId].levelsInfo[0].Filename[0])
+        {
+            LOG_F(WARNING, "wasm_select_episode: Episode %d has no maps available (retail data needed)", episodeId + 1);
+            EM_ASM({
+                if (typeof window !== 'undefined' && window.showToast) {
+                    window.showToast('Episode ' + ($0 + 1) + ' requires retail assets (BLOOD.RFF ~60MB).');
+                }
+            }, episodeId);
+            return;
+        }
         gGameOptions.nEpisode = episodeId;
         gPacketStartGame.episodeId = episodeId;
         levelSetupOptions(episodeId, 0);
         gStartNewGame = 1;
         gGameMenuMgr.Deactivate();
     }
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_get_valid_episode_count(void)
+{
+    int count = 0;
+    for (int i = 0; i < gEpisodeCount; i++)
+    {
+        if (gEpisodeInfo[i].nLevels > 0 && gEpisodeInfo[i].levelsInfo[0].Filename[0])
+            count++;
+    }
+    return count;
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_is_episode_valid(int episodeId)
+{
+    if (episodeId >= 0 && episodeId < gEpisodeCount)
+    {
+        return (gEpisodeInfo[episodeId].nLevels > 0 && gEpisodeInfo[episodeId].levelsInfo[0].Filename[0]) ? 1 : 0;
+    }
+    return 0;
 }
 
 EMSCRIPTEN_KEEPALIVE const char* wasm_get_active_campaign(void)
@@ -3409,6 +3455,14 @@ void sndPlaySpecialMusicOrNothing(int nMusic)
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <unistd.h>
+
+extern "C" {
+uid_t getuid(void) { return 0; }
+uid_t geteuid(void) { return 0; }
+gid_t getgid(void) { return 0; }
+gid_t getegid(void) { return 0; }
+}
 
 void wasm_sync_fs(const char *reason)
 {

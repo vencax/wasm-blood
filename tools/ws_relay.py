@@ -36,6 +36,17 @@ MIME_OVERRIDES = {
     ".png": "image/png",
     ".json": "application/json; charset=utf-8",
     ".css": "text/css; charset=utf-8",
+    ".rff": "application/octet-stream",
+    ".art": "application/octet-stream",
+    ".map": "application/octet-stream",
+    ".ini": "text/plain; charset=utf-8",
+    ".ogg": "audio/ogg",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".mid": "audio/midi",
+    ".midi": "audio/midi",
+    ".sf2": "application/octet-stream",
+    ".zip": "application/zip",
 }
 
 
@@ -155,9 +166,80 @@ class Room:
 
 
 class RelayServer:
-    def __init__(self, root_dir: str):
+    def __init__(self, root_dir: str, retail_dir: str = None):
         self.root_dir = os.path.abspath(root_dir)
+        self.retail_dir = os.path.abspath(retail_dir) if retail_dir else os.path.join(self.root_dir, "retail")
         self.rooms: dict[str, Room] = {}
+
+    def scan_retail_assets(self) -> dict:
+        """Scan retail directory for Blood retail files and return JSON-ready manifest."""
+        if not os.path.isdir(self.retail_dir):
+            return {
+                "available": False,
+                "folder": os.path.relpath(self.retail_dir, self.root_dir),
+                "files": [],
+                "totalSize": 0,
+                "fileCount": 0,
+            }
+
+        valid_exts = {
+            ".rff", ".art", ".map", ".ini", ".ogg", ".mp3", ".flac",
+            ".wav", ".mid", ".midi", ".sf2", ".def", ".raw", ".dat", ".zip"
+        }
+        files = []
+        total_size = 0
+
+        try:
+            entries = sorted(os.listdir(self.retail_dir))
+        except OSError:
+            entries = []
+
+        for entry in entries:
+            fpath = os.path.join(self.retail_dir, entry)
+            if not os.path.isfile(fpath):
+                continue
+            ext = os.path.splitext(entry)[1].lower()
+            if ext in valid_exts or entry.upper().startswith("TILES") or entry.upper().startswith("BLOOD"):
+                try:
+                    size = os.path.getsize(fpath)
+                    mtime = os.path.getmtime(fpath)
+                except OSError:
+                    continue
+                files.append({
+                    "name": entry.upper(),
+                    "filename": entry,
+                    "url": f"/retail/{urllib.parse.quote(entry)}",
+                    "size": size,
+                    "mtime": int(mtime),
+                })
+                total_size += size
+
+        is_shareware = False
+        has_retail_rff = False
+        art_tile_count = 0
+        for f in files:
+            name_u = f["name"]
+            if name_u == "BLOOD.RFF":
+                if f["size"] < 6 * 1024 * 1024:
+                    is_shareware = True
+                else:
+                    has_retail_rff = True
+            elif name_u == "SHARE000.ART":
+                is_shareware = True
+            elif name_u.startswith("TILES") and name_u.endswith(".ART"):
+                art_tile_count += 1
+
+        is_genuine_retail = has_retail_rff and (art_tile_count >= 10)
+
+        return {
+            "available": len(files) > 0,
+            "folder": os.path.relpath(self.retail_dir, self.root_dir),
+            "files": files,
+            "totalSize": total_size,
+            "fileCount": len(files),
+            "isShareware": is_shareware,
+            "isGenuineRetail": is_genuine_retail,
+        }
 
     def generate_room_code(self) -> str:
         alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -385,6 +467,30 @@ class RelayServer:
 
         parsed = urllib.parse.urlsplit(raw_path)
         rel_path = urllib.parse.unquote(parsed.path)
+
+        # Dynamic API endpoint for retail assets manifest
+        if rel_path == "/api/retail-assets":
+            assets = self.scan_retail_assets()
+            body = json.dumps(assets, indent=2).encode("utf-8")
+            resp_headers = [
+                "HTTP/1.1 200 OK",
+                f"Date: {formatdate(timeval=None, localtime=False, usegmt=True)}",
+                "Content-Type: application/json; charset=utf-8",
+                f"Content-Length: {len(body)}",
+                "Cache-Control: no-cache",
+                "Access-Control-Allow-Origin: *",
+                "Connection: close",
+                "\r\n",
+            ]
+            try:
+                writer.write("\r\n".join(resp_headers).encode("ascii"))
+                if method == "GET":
+                    writer.write(body)
+                await writer.drain()
+            except Exception:
+                pass
+            return
+
         if rel_path == "/" or rel_path == "":
             rel_path = "/index.html"
 
@@ -394,7 +500,17 @@ class RelayServer:
             await self.send_http_error(writer, 403, "Forbidden")
             return
 
-        full_path = os.path.join(self.root_dir, norm_rel)
+        # Route /retail/... to retail_dir, everything else to root_dir
+        if rel_path.startswith("/retail/"):
+            sub_file = rel_path[len("/retail/"):]
+            norm_sub = os.path.normpath(sub_file)
+            if norm_sub.startswith(".."):
+                await self.send_http_error(writer, 403, "Forbidden")
+                return
+            full_path = os.path.join(self.retail_dir, norm_sub)
+        else:
+            full_path = os.path.join(self.root_dir, norm_rel)
+
         if os.path.isdir(full_path):
             full_path = os.path.join(full_path, "index.html")
 
@@ -490,14 +606,27 @@ async def main():
     parser.add_argument("--host", default="0.0.0.0", help="Bind address (default: 0.0.0.0)")
     parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default: 8080)")
     parser.add_argument("--dir", default=".", help="Root directory for static HTTP files (default: .)")
+    parser.add_argument("--retail-dir", default=None, help="Directory containing retail game assets (default: <dir>/retail)")
     args = parser.parse_args()
 
-    relay = RelayServer(args.dir)
+    relay = RelayServer(args.dir, args.retail_dir)
+    assets = relay.scan_retail_assets()
+    if assets["available"]:
+        if assets.get("isShareware"):
+            assets_status = f"Shareware files detected ({assets['fileCount']} files, {assets['totalSize'] / (1024 * 1024):.1f} MB - retail BLOOD.RFF needed for Ep 2–4)"
+        elif assets.get("isGenuineRetail"):
+            assets_status = f"Genuine Retail Blood ({assets['fileCount']} files, {assets['totalSize'] / (1024 * 1024):.1f} MB - all episodes unlocked)"
+        else:
+            assets_status = f"Found {assets['fileCount']} files ({assets['totalSize'] / (1024 * 1024):.1f} MB)"
+    else:
+        assets_status = f"No files found in {os.path.relpath(relay.retail_dir, relay.root_dir)}/ (using shareware)"
+
     server = await asyncio.start_server(relay.handle_client, args.host, args.port)
     print(f"============================================================")
     print(f" NotBlood-WASM Server + Bloodbath Multiplayer Relay")
     print(f" HTTP Game URL : http://localhost:{args.port}/")
     print(f" WS Relay URL  : ws://localhost:{args.port}/ws")
+    print(f" Retail Assets : {relay.retail_dir} [{assets_status}]")
     print(f"============================================================")
     async with server:
         await server.serve_forever()

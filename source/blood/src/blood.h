@@ -133,6 +133,8 @@ extern "C" {
 void wasm_soft_restart(void);
 void wasm_select_campaign(const char *iniName);
 void wasm_select_episode(int episodeId);
+int wasm_get_valid_episode_count(void);
+int wasm_is_episode_valid(int episodeId);
 const char* wasm_get_active_campaign(void);
 }
 #endif
