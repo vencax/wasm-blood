@@ -544,7 +544,7 @@
           <div class="side-section-title">Display & Screen</div>
           <div class="side-row">
             <button id="fs-btn" class="side-btn" onclick="toggleFullscreen()">Fullscreen</button>
-            <button id="aspect-btn" class="side-btn" onclick="toggleAspectRatio()">Aspect: 4:3</button>
+            <button id="aspect-btn" class="side-btn" onclick="toggleAspectRatio()">Aspect: Fill</button>
           </div>
           <div class="side-row" style="margin-top: 8px;">
             <div id="hud-box" title="Real-Time Performance Monitor">FPS: -- | -- ms</div>
@@ -725,7 +725,7 @@
     <div id="mp-modal" style="display: none;" aria-hidden="true"></div>
     <div id="mp-btn" style="display: none;" aria-hidden="true"></div>
 
-    <canvas id="canvas" class="aspect-4-3" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+    <canvas id="canvas" class="aspect-fill" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
     <div id="save-toast">Game saved to browser storage</div>
 
     <!-- Minimalist Bottom Loading Bar -->
@@ -752,7 +752,7 @@
 
     var gameStarted = false;
     var isPointerLocked = false;
-    var isAspect43 = true;
+    var isAspect43 = false;
     var pendingInviteRoom = new URLSearchParams(window.location.search).get('room') || '';
 
     function showToast(msg) {
