@@ -45,112 +45,275 @@
       max-width: 100vw;
       max-height: 100vh;
     }
-    #overlay {
+    /* Minimalist Bottom Loading Bar */
+    #loader-bottom {
       position: absolute;
-      top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(10, 5, 5, 0.88);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      z-index: 10;
-      transition: opacity 0.3s;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      z-index: 45;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
     }
-    #overlay.hidden { display: none; }
-    h1 {
-      font-size: 2.4rem;
-      color: #e52521;
-      text-shadow: 0 0 12px rgba(229, 37, 33, 0.7);
-      margin-bottom: 0.4rem;
-      letter-spacing: 2px;
-      text-transform: uppercase;
+    #loader-bottom.fade-out {
+      opacity: 0;
     }
-    p { margin-bottom: 1rem; color: #aaa; font-size: 1rem; }
-    #status {
+    .loader-status {
       font-family: monospace;
-      font-size: 0.95rem;
-      color: #ffb703;
-      margin-top: 10px;
+      font-size: 0.76rem;
+      color: #ff9999;
+      padding: 0 12px 4px 12px;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+      letter-spacing: 0.5px;
     }
-    .progress-bar-container {
-      width: 340px;
-      height: 14px;
-      background: #222;
-      border: 1px solid #444;
-      border-radius: 7px;
-      overflow: hidden;
-      margin-top: 15px;
+    .loader-track {
+      width: 100%;
+      height: 3px;
+      background: rgba(40, 10, 10, 0.6);
     }
-    #progress-bar {
+    .loader-fill {
       width: 0%;
       height: 100%;
       background: #e52521;
-      transition: width 0.1s;
+      box-shadow: 0 0 8px #ff4d4d;
+      transition: width 0.12s ease-out;
     }
-    #click-to-play-btn {
-      display: none;
-      margin-top: 20px;
-      padding: 12px 28px;
-      background: #8b0000;
-      color: #fff;
-      border: 1px solid #ff4d4d;
+    /* Performance HUD */
+    #hud-box {
+      width: 100%;
+      font-family: monospace;
+      font-size: 0.78rem;
+      color: #00ffcc;
+      background: rgba(10, 20, 20, 0.75);
+      border: 1px solid #00aa88;
       border-radius: 4px;
-      font-size: 1.1rem;
-      font-weight: bold;
-      cursor: pointer;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      box-shadow: 0 0 15px rgba(255, 0, 0, 0.4);
-    }
-    #click-to-play-btn:hover { background: #b30000; }
-    .controls-hint {
-      margin-top: 20px;
-      font-size: 0.85rem;
-      color: #888;
+      padding: 6px 8px;
+      user-select: none;
+      white-space: nowrap;
       text-align: center;
-      line-height: 1.5;
+      box-sizing: border-box;
     }
-    #top-bar {
+
+    /* Minimalist Corner Trigger Button */
+    .corner-menu-btn {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(20, 10, 10, 0.45);
+      border: 1px solid rgba(139, 0, 0, 0.45);
+      color: #bbb;
+      font-size: 1.2rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 50;
+      opacity: 0.28;
+      transition: opacity 0.25s ease, background 0.2s ease, border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+      user-select: none;
+      padding: 0;
+      outline: none;
+    }
+    .corner-menu-btn:hover,
+    .corner-menu-btn.active {
+      opacity: 1;
+      background: rgba(45, 12, 12, 0.95);
+      border-color: #ff4d4d;
+      color: #fff;
+      box-shadow: 0 0 14px rgba(255, 77, 77, 0.6);
+      transform: scale(1.06);
+    }
+    .corner-menu-btn .menu-icon {
+      line-height: 1;
+      display: inline-block;
+      transition: transform 0.3s ease;
+    }
+    .corner-menu-btn:hover .menu-icon {
+      transform: rotate(45deg);
+    }
+    .corner-menu-btn.active .menu-icon {
+      transform: rotate(90deg);
+    }
+    .menu-badge {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ffd700;
+      box-shadow: 0 0 6px #ffd700;
+      display: none;
+    }
+    .menu-badge.pulsing {
+      animation: pulse-badge 1.2s infinite;
+    }
+    @keyframes pulse-badge {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 4px #ffd700; }
+      50% { transform: scale(1.35); box-shadow: 0 0 10px #ff4d4d; }
+    }
+
+    /* Minimalist Slide-Out Panel */
+    .side-panel {
       position: absolute;
       top: 12px;
       right: 12px;
+      width: 380px;
+      max-width: calc(100vw - 24px);
+      max-height: calc(100vh - 24px);
+      background: rgba(14, 7, 7, 0.96);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid #7a1515;
+      border-radius: 8px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.85), 0 0 20px rgba(139, 0, 0, 0.35);
+      z-index: 60;
       display: flex;
-      gap: 8px;
-      z-index: 20;
+      flex-direction: column;
+      overflow: hidden;
+      transform: translateX(115%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+    }
+    .side-panel.open {
+      transform: translateX(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .side-panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      background: rgba(26, 10, 10, 0.85);
+      border-bottom: 1px solid #3d1414;
+    }
+    .side-panel-title {
+      font-weight: bold;
+      font-size: 0.95rem;
+      letter-spacing: 1.5px;
+      color: #eee;
+      text-transform: uppercase;
+      display: flex;
       align-items: center;
     }
-    .top-btn {
-      background: rgba(30, 30, 30, 0.75);
-      color: #ccc;
-      border: 1px solid #555;
-      border-radius: 4px;
-      padding: 6px 12px;
-      font-size: 0.85rem;
+    .side-panel-close {
+      background: transparent;
+      border: none;
+      color: #888;
+      font-size: 1.4rem;
       cursor: pointer;
+      line-height: 1;
+      padding: 0 4px;
+      transition: color 0.2s;
+    }
+    .side-panel-close:hover {
+      color: #ff4d4d;
+    }
+    .side-panel-tabs {
+      display: flex;
+      border-bottom: 1px solid #331212;
+      background: #0d0606;
+    }
+    .side-tab-btn {
+      flex: 1;
+      padding: 10px 8px;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: #888;
+      font-size: 0.82rem;
+      font-weight: bold;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: color 0.2s, border-color 0.2s, background 0.2s;
+      outline: none;
+    }
+    .side-tab-btn:hover {
+      color: #ddd;
+      background: rgba(40, 15, 15, 0.4);
+    }
+    .side-tab-btn.active {
+      color: #ff4d4d;
+      border-bottom-color: #ff4d4d;
+      background: rgba(40, 15, 15, 0.7);
+    }
+    .side-tab-content {
+      display: none;
+      padding: 14px 16px;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .side-tab-content.active {
+      display: block;
+    }
+    .side-section {
+      background: rgba(22, 10, 10, 0.65);
+      border: 1px solid #2d1212;
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .side-section-title {
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #aaa;
+      margin-bottom: 8px;
+      font-weight: bold;
+    }
+    .side-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .side-btn {
+      flex: 1;
+      background: rgba(30, 20, 20, 0.85);
+      color: #ccc;
+      border: 1px solid #553333;
+      border-radius: 4px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      text-align: center;
       transition: background 0.2s, color 0.2s, border-color 0.2s;
     }
-    .top-btn:hover {
+    .side-btn:hover {
       background: rgba(80, 20, 20, 0.9);
       color: #fff;
       border-color: #ff4d4d;
     }
-    .top-btn.active-badge {
-      background: rgba(120, 15, 15, 0.9);
-      color: #fff;
+    .side-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .side-field label {
+      font-size: 0.74rem;
+      color: #999;
+      text-transform: uppercase;
+    }
+    .side-select {
+      width: 100%;
+      background: #0d0606;
+      border: 1px solid #4a2020;
+      color: #eee;
+      padding: 7px 10px;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .side-select:focus {
+      outline: none;
       border-color: #ff4d4d;
     }
-    .top-btn.start-now-btn {
-      display: none;
-      background: #b8860b;
-      color: #fff;
-      border-color: #ffd700;
-      font-weight: bold;
-      animation: pulse-gold 1.4s infinite;
-    }
-    @keyframes pulse-gold {
-      0%, 100% { box-shadow: 0 0 6px rgba(255, 215, 0, 0.4); }
-      50% { box-shadow: 0 0 14px rgba(255, 215, 0, 0.9); }
-    }
+
     #gp-badge {
       background: rgba(25, 25, 25, 0.75);
       color: #777;
@@ -159,6 +322,7 @@
       padding: 6px 10px;
       font-size: 0.8rem;
       user-select: none;
+      text-align: center;
     }
     #gp-badge.connected {
       color: #ffb703;
@@ -188,63 +352,16 @@
       transform: translateY(0);
     }
 
-    /* Performance HUD */
-    #hud-box {
-      font-family: monospace;
-      font-size: 0.78rem;
-      color: #00ffcc;
-      background: rgba(10, 20, 20, 0.75);
-      border: 1px solid #00aa88;
-      border-radius: 4px;
-      padding: 5px 8px;
-      user-select: none;
-      white-space: nowrap;
-    }
-    .top-select {
-      background: rgba(25, 20, 20, 0.85);
-      color: #ddd;
-      border: 1px solid #555;
-      border-radius: 4px;
-      padding: 5px 8px;
-      font-size: 0.82rem;
-      cursor: pointer;
-    }
-    .top-select:focus {
-      outline: none;
-      border-color: #ff4d4d;
-    }
-
-    /* Asset Manager Modal */
-    #assets-modal {
-      position: absolute;
-      top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(5, 2, 2, 0.88);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 36;
-    }
-    #assets-modal.open { display: flex; }
-    .assets-dialog {
-      width: 620px;
-      max-width: 95vw;
-      max-height: 92vh;
-      overflow-y: auto;
-      background: #140a0a;
-      border: 1px solid #8b0000;
-      border-radius: 6px;
-      padding: 20px 24px;
-      box-shadow: 0 0 35px rgba(180, 0, 0, 0.5);
-    }
+    /* Asset Manager Elements */
     #asset-dropzone {
       border: 2px dashed #8b0000;
       border-radius: 6px;
-      padding: 22px 16px;
+      padding: 16px 12px;
       text-align: center;
       background: rgba(30, 10, 10, 0.55);
       cursor: pointer;
       transition: border-color 0.2s, background 0.2s;
-      margin-bottom: 14px;
+      margin-bottom: 10px;
     }
     #asset-dropzone.dragover {
       border-color: #ff4d4d;
@@ -253,87 +370,44 @@
     .asset-audit-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.82rem;
+      font-size: 0.78rem;
       font-family: monospace;
-      margin-top: 8px;
+      margin-top: 6px;
     }
     .asset-audit-table th, .asset-audit-table td {
-      padding: 6px 8px;
+      padding: 5px 6px;
       text-align: left;
       border-bottom: 1px solid #261212;
     }
-    .asset-audit-table th { color: #aaa; text-transform: uppercase; font-size: 0.74rem; }
+    .asset-audit-table th { color: #aaa; text-transform: uppercase; font-size: 0.7rem; }
     .asset-badge {
       display: inline-block;
-      padding: 2px 6px;
+      padding: 3px 8px;
       border-radius: 3px;
       font-size: 0.75rem;
       font-weight: bold;
+      border: 1px solid transparent;
     }
-    .asset-badge.found { background: #1b4d2e; color: #70e000; border: 1px solid #38b000; }
-    .asset-badge.missing { background: #4d1b1b; color: #ff8080; border: 1px solid #b03838; }
-    .asset-badge.shareware { background: #4d3e1b; color: #ffd166; border: 1px solid #b08e38; }
+    .asset-badge.found, .asset-badge.active-badge { background: #1b4d2e; color: #70e000; border-color: #38b000; }
+    .asset-badge.missing { background: #4d1b1b; color: #ff8080; border-color: #b03838; }
+    .asset-badge.shareware { background: #4d3e1b; color: #ffd166; border-color: #b08e38; }
     #asset-restart-banner {
       display: none;
       background: rgba(139, 0, 0, 0.95);
       border: 1px solid #ff4d4d;
       border-radius: 5px;
-      padding: 10px 14px;
-      margin-bottom: 12px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
       justify-content: space-between;
       align-items: center;
       box-shadow: 0 0 12px rgba(255, 77, 77, 0.4);
     }
 
-    /* Multiplayer Lobby Modal */
-    #mp-modal {
-      position: absolute;
-      top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(5, 2, 2, 0.85);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 35;
-    }
-    #mp-modal.open { display: flex; }
-    .mp-dialog {
-      width: 520px;
-      max-width: 94vw;
-      max-height: 90vh;
-      overflow-y: auto;
-      background: #140a0a;
-      border: 1px solid #8b0000;
-      border-radius: 6px;
-      padding: 20px 24px;
-      box-shadow: 0 0 30px rgba(180, 0, 0, 0.45);
-    }
-    .mp-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid #3a1515;
-      padding-bottom: 10px;
-      margin-bottom: 14px;
-    }
-    .mp-header h2 {
-      color: #e52521;
-      font-size: 1.35rem;
-      letter-spacing: 1px;
-      text-transform: uppercase;
-    }
-    .mp-close-btn {
-      background: transparent;
-      border: 1px solid #555;
-      color: #aaa;
-      border-radius: 4px;
-      padding: 4px 10px;
-      cursor: pointer;
-    }
-    .mp-close-btn:hover { color: #fff; border-color: #ff4d4d; }
+    /* Multiplayer Elements */
     .mp-row {
       display: flex;
-      gap: 10px;
-      margin-bottom: 12px;
+      gap: 8px;
+      margin-bottom: 10px;
       align-items: center;
     }
     .mp-field {
@@ -343,7 +417,7 @@
       gap: 4px;
     }
     .mp-field label {
-      font-size: 0.78rem;
+      font-size: 0.72rem;
       color: #aaa;
       text-transform: uppercase;
       letter-spacing: 0.5px;
@@ -352,9 +426,9 @@
       background: #0d0606;
       border: 1px solid #4a2020;
       color: #eee;
-      padding: 8px 10px;
+      padding: 6px 8px;
       border-radius: 4px;
-      font-size: 0.9rem;
+      font-size: 0.85rem;
       font-family: monospace;
     }
     .mp-field input:focus, .mp-field select:focus {
@@ -365,13 +439,13 @@
       background: rgba(25, 10, 10, 0.75);
       border: 1px solid #331414;
       border-radius: 5px;
-      padding: 12px 14px;
-      margin-bottom: 12px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
     }
     .mp-section h3 {
-      font-size: 0.95rem;
+      font-size: 0.85rem;
       color: #ffb703;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
       text-transform: uppercase;
       letter-spacing: 0.5px;
     }
@@ -380,8 +454,8 @@
       color: #fff;
       border: 1px solid #ff4d4d;
       border-radius: 4px;
-      padding: 8px 14px;
-      font-size: 0.88rem;
+      padding: 6px 12px;
+      font-size: 0.82rem;
       font-weight: bold;
       cursor: pointer;
       text-transform: uppercase;
@@ -397,20 +471,31 @@
       background: #3d2b2b;
       border-color: #aaa;
     }
+    .start-now-btn {
+      background: #b8860b;
+      color: #fff;
+      border-color: #ffd700;
+      font-weight: bold;
+      animation: pulse-gold 1.4s infinite;
+    }
+    @keyframes pulse-gold {
+      0%, 100% { box-shadow: 0 0 6px rgba(255, 215, 0, 0.4); }
+      50% { box-shadow: 0 0 14px rgba(255, 215, 0, 0.9); }
+    }
     #mp-room-list {
-      max-height: 120px;
+      max-height: 110px;
       overflow-y: auto;
       border: 1px solid #2b1212;
       border-radius: 4px;
-      padding: 6px;
+      padding: 4px 6px;
       background: #0a0505;
-      font-size: 0.85rem;
+      font-size: 0.8rem;
     }
     .mp-room-item {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 6px 8px;
+      padding: 4px 6px;
       border-bottom: 1px solid #221010;
     }
     .mp-room-item:last-child { border-bottom: none; }
@@ -421,117 +506,81 @@
     }
     .mp-status-bar {
       font-family: monospace;
-      font-size: 0.82rem;
+      font-size: 0.78rem;
       color: #ccc;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding-top: 6px;
+      padding-top: 4px;
     }
   </style>
 </head>
 <body>
   <div id="game-container">
-    <div id="top-bar">
-      <div id="hud-box" title="Real-Time Performance Monitor">FPS: -- | -- ms</div>
-      <select id="campaign-select" class="top-select" onchange="NotBloodUI.onCampaignChange(this.value)" title="Choose Blood Campaign / Expansion">
-        <option value="BLOOD.INI" selected>Standard Blood (One Unit)</option>
-        <option value="CRYPTIC.INI">Cryptic Passage (Sunstorm)</option>
-      </select>
-      <select id="episode-select" class="top-select" onchange="NotBloodUI.onEpisodeChange(this.value)" title="Choose Active Episode">
-        <option value="1">Ep 1: They Shall Not Pass</option>
-        <option value="2">Ep 2: Even Death May Die</option>
-        <option value="3">Ep 3: Farewell to Arms</option>
-        <option value="4">Ep 4: Dead Reckoning</option>
-        <option value="5">Ep 5: Post Mortem (Plasma)</option>
-        <option value="6">Ep 6: Extra / Bloodbath</option>
-      </select>
-      <button id="assets-btn" class="top-btn" onclick="NotBloodAssets.openModal()" title="Manage Retail Assets & Ingestion">Assets: Shareware</button>
-      <div id="gp-badge" title="PC Gamepad Status (Standard Gamepad API)">&#127918; No Pad</div>
-      <button id="mp-start-now-btn" class="top-btn start-now-btn" onclick="NotBloodNet.triggerEarlyStart()" title="Start Bloodbath Match Immediately with Connected Players">Start Match Now</button>
-      <button id="mp-btn" class="top-btn" onclick="NotBloodNet.toggleModal()" title="Open Bloodbath Multiplayer Lobby">Bloodbath (MP)</button>
-      <button id="aspect-btn" class="top-btn" onclick="toggleAspectRatio()" title="Toggle Aspect Ratio">Aspect: 4:3</button>
-      <button id="fs-btn" class="top-btn" onclick="toggleFullscreen()" title="Toggle Fullscreen">Fullscreen</button>
-    </div>
-    <canvas id="canvas" class="aspect-4-3" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
-    <div id="save-toast">Game saved to browser storage</div>
+    <!-- Minimalist Corner Trigger Button -->
+    <button id="menu-toggle-btn" class="corner-menu-btn" onclick="NotBloodMenu.toggle()" title="Game Settings & Multiplayer (F10)">
+      <span class="menu-icon">&#9881;</span>
+      <span id="menu-badge" class="menu-badge"></span>
+    </button>
 
-    <!-- Retail Asset Manager Modal -->
-    <div id="assets-modal">
-      <div class="assets-dialog">
-        <div class="mp-header">
-          <h2>Retail Asset Manager &bull; One Unit: Whole Blood</h2>
-          <button class="mp-close-btn" onclick="NotBloodAssets.closeModal()">ESC / Close</button>
+    <!-- Minimalist Slide-Out Control Panel -->
+    <div id="side-panel" class="side-panel">
+      <div class="side-panel-header">
+        <div class="side-panel-title">
+          <span style="color: #e52521; margin-right: 6px;">&#9760;</span> NotBlood Control
         </div>
+        <button class="side-panel-close" onclick="NotBloodMenu.close()" title="Close Menu (Esc / F10)">&times;</button>
+      </div>
 
-        <div id="asset-restart-banner">
-          <div>
-            <strong style="color: #fff;">Retail Assets Saved to IndexedDB!</strong><br>
-            <span style="font-size: 0.8rem; color: #ffd1d1;">Restart the engine to load full Episodes 2–6 and expansions.</span>
+      <div class="side-panel-tabs">
+        <button id="tab-btn-game" class="side-tab-btn active" onclick="NotBloodMenu.switchTab('game')">Game</button>
+        <button id="tab-btn-mp" class="side-tab-btn" onclick="NotBloodMenu.switchTab('mp')">Bloodbath (MP)</button>
+        <button id="tab-btn-assets" class="side-tab-btn" onclick="NotBloodMenu.switchTab('assets')">Assets</button>
+      </div>
+
+      <!-- Tab 1: Game Settings -->
+      <div id="tab-content-game" class="side-tab-content active">
+        <div class="side-section">
+          <div class="side-section-title">Display & Screen</div>
+          <div class="side-row">
+            <button id="fs-btn" class="side-btn" onclick="toggleFullscreen()">Fullscreen</button>
+            <button id="aspect-btn" class="side-btn" onclick="toggleAspectRatio()">Aspect: 4:3</button>
           </div>
-          <button class="mp-action-btn" style="background: #2b7a0b; border-color: #52b788;" onclick="NotBloodAssets.restartNow()">Restart Game Now</button>
-        </div>
-
-        <div id="asset-dropzone" onclick="document.getElementById('asset-file-picker').click()">
-          <div style="font-size: 1.8rem; margin-bottom: 6px;">&#128194;</div>
-          <strong style="color: #e52521; font-size: 1.05rem;">Drag &amp; Drop Blood Game Folder, Files, or .ZIP Here</strong>
-          <div style="font-size: 0.82rem; color: #999; margin-top: 6px;">
-            Supports GOG / Steam <em>One Unit: Whole Blood</em> directory, individual RFF / ART files, or zipped packages.<br>
-            Files persist in browser storage (IndexedDB) and are <strong>never</strong> uploaded to a server.
+          <div class="side-row" style="margin-top: 8px;">
+            <div id="hud-box" title="Real-Time Performance Monitor">FPS: -- | -- ms</div>
           </div>
         </div>
 
-        <div class="mp-row" style="margin-bottom: 14px;">
-          <input type="file" id="asset-file-picker" multiple style="display: none;" onchange="NotBloodAssets.handleFileInput(this.files)">
-          <input type="file" id="asset-folder-picker" webkitdirectory directory multiple style="display: none;" onchange="NotBloodAssets.handleFileInput(this.files)">
-          <button class="mp-action-btn secondary" style="flex: 1;" onclick="document.getElementById('asset-file-picker').click()">Choose Files...</button>
-          <button class="mp-action-btn secondary" style="flex: 1;" onclick="document.getElementById('asset-folder-picker').click()">Choose Game Folder...</button>
-        </div>
-
-        <div id="asset-progress-row" style="display: none; margin-bottom: 14px;">
-          <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: #ffb703; margin-bottom: 4px;">
-            <span id="asset-progress-label">Saving files to IndexedDB...</span>
-            <span id="asset-progress-pct">0%</span>
+        <div class="side-section">
+          <div class="side-section-title">Campaign & Episode</div>
+          <div class="side-field">
+            <label for="campaign-select">Active Campaign</label>
+            <select id="campaign-select" class="side-select" onchange="NotBloodUI.onCampaignChange(this.value)">
+              <option value="BLOOD.INI" selected>Standard Blood (One Unit)</option>
+              <option value="CRYPTIC.INI">Cryptic Passage (Sunstorm)</option>
+            </select>
           </div>
-          <div class="progress-bar-container" style="width: 100%; height: 8px; margin-top: 0;">
-            <div id="asset-progress-bar" style="width: 0%; height: 100%; background: #2b7a0b; transition: width 0.1s;"></div>
+          <div class="side-field" style="margin-top: 8px;">
+            <label for="episode-select">Active Episode</label>
+            <select id="episode-select" class="side-select" onchange="NotBloodUI.onEpisodeChange(this.value)">
+              <option value="1">Ep 1: They Shall Not Pass</option>
+              <option value="2">Ep 2: Even Death May Die</option>
+              <option value="3">Ep 3: Farewell to Arms</option>
+              <option value="4">Ep 4: Dead Reckoning</option>
+              <option value="5">Ep 5: Post Mortem (Plasma)</option>
+              <option value="6">Ep 6: Extra / Bloodbath</option>
+            </select>
           </div>
         </div>
 
-        <div class="mp-section">
-          <h3>Detected Assets Audit Checklist</h3>
-          <table class="asset-audit-table">
-            <thead>
-              <tr>
-                <th>Category</th>
-                <th>Target Files</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody id="asset-audit-body">
-              <tr><td>Base Game Data</td><td>BLOOD.RFF, SOUNDS.RFF, GUI.RFF</td><td><span class="asset-badge shareware">Shareware</span></td></tr>
-              <tr><td>Full Artwork Tiles</td><td>TILES000.ART &ndash; TILES017.ART</td><td><span class="asset-badge shareware">Ep 1 Only (TILES000)</span></td></tr>
-              <tr><td>Expansions</td><td>CRYPTIC.INI, CP01&ndash;10.MAP, CPSND.RFF</td><td><span class="asset-badge missing">Not Found</span></td></tr>
-              <tr><td>CD Ambient Audio</td><td>blood02.ogg &ndash; blood09.ogg (or trackXX.ogg)</td><td><span class="asset-badge shareware">MIDI Fallback</span></td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="mp-row" style="justify-content: space-between; margin-bottom: 0;">
-          <button class="mp-action-btn secondary" style="font-size: 0.8rem; padding: 6px 10px;" onclick="NotBloodAssets.audit()">Re-scan Assets</button>
-          <button class="mp-action-btn secondary" style="font-size: 0.8rem; padding: 6px 10px; color: #ff8080;" onclick="NotBloodAssets.clearAssets()">Clear Custom Assets (Reset)</button>
+        <div class="side-section">
+          <div class="side-section-title">Controller & Gamepad</div>
+          <div id="gp-badge" title="PC Gamepad Status (Standard Gamepad API)">&#127918; No Pad</div>
         </div>
       </div>
-    </div>
 
-    <!-- Bloodbath Multiplayer Lobby Modal -->
-    <div id="mp-modal">
-      <div class="mp-dialog">
-        <div class="mp-header">
-          <h2>Bloodbath Multiplayer Lobby</h2>
-          <button class="mp-close-btn" onclick="NotBloodNet.closeModal()">ESC / Close</button>
-        </div>
-
+      <!-- Tab 2: Bloodbath Multiplayer -->
+      <div id="tab-content-mp" class="side-tab-content">
         <div class="mp-row">
           <div class="mp-field" style="flex: 2;">
             <label for="mp-relay-url">WebSocket Relay URL</label>
@@ -565,7 +614,7 @@
           </div>
           <div class="mp-row" style="margin-bottom: 0;">
             <button class="mp-action-btn" onclick="NotBloodNet.uiHostGame()">Host Bloodbath</button>
-            <button class="mp-action-btn secondary" onclick="NotBloodNet.copyInviteLink()">Copy Invite Link (?room=...)</button>
+            <button class="mp-action-btn secondary" onclick="NotBloodNet.copyInviteLink()">Copy Invite Link</button>
           </div>
         </div>
 
@@ -579,8 +628,8 @@
             <button class="mp-action-btn" style="align-self: flex-end;" onclick="NotBloodNet.uiJoinGame()">Join Room</button>
           </div>
           <div class="mp-row" style="justify-content: space-between; margin-bottom: 6px;">
-            <span style="font-size: 0.78rem; color: #aaa; text-transform: uppercase;">Active Open Rooms on Relay</span>
-            <button class="mp-action-btn secondary" style="padding: 3px 8px; font-size: 0.75rem;" onclick="NotBloodNet.refreshRoomList()">Refresh</button>
+            <span style="font-size: 0.74rem; color: #aaa; text-transform: uppercase;">Active Open Rooms on Relay</span>
+            <button class="mp-action-btn secondary" style="padding: 2px 8px; font-size: 0.72rem;" onclick="NotBloodNet.refreshRoomList()">Refresh</button>
           </div>
           <div id="mp-room-list">
             <div style="color: #666; padding: 4px;">Click Refresh to list open lobbies...</div>
@@ -589,28 +638,101 @@
 
         <div class="mp-status-bar">
           <span id="mp-modal-status">Status: Single Player</span>
-          <div style="display: flex; gap: 8px;">
-            <button id="mp-modal-start-btn" class="mp-action-btn" style="display: none; background: #b8860b; border-color: #ffd700;" onclick="NotBloodNet.triggerEarlyStart()">Start Match Now</button>
+          <div style="display: flex; gap: 6px;">
+            <button id="mp-start-now-btn" class="mp-action-btn start-now-btn" style="display: none;" onclick="NotBloodNet.triggerEarlyStart()">Start Match Now</button>
+            <button id="mp-modal-start-btn" class="mp-action-btn start-now-btn" style="display: none;" onclick="NotBloodNet.triggerEarlyStart()">Start Match Now</button>
             <button id="mp-modal-disc-btn" class="mp-action-btn secondary" style="display: none;" onclick="NotBloodNet.uiDisconnect()">Disconnect</button>
           </div>
         </div>
       </div>
+
+      <!-- Tab 3: Retail Assets -->
+      <div id="tab-content-assets" class="side-tab-content">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+          <span style="font-size: 0.78rem; color: #aaa; text-transform: uppercase;">Current Status:</span>
+          <button id="assets-btn" class="asset-badge shareware" onclick="NotBloodAssets.audit()" title="Retail Asset Status (Click to Re-scan)">Assets: Shareware</button>
+        </div>
+
+        <div id="asset-restart-banner">
+          <div>
+            <strong style="color: #fff; font-size: 0.88rem;">Retail Assets Saved!</strong><br>
+            <span style="font-size: 0.75rem; color: #ffd1d1;">Restart the engine to load full Episodes 2–6 and expansions.</span>
+          </div>
+          <button class="mp-action-btn" style="background: #2b7a0b; border-color: #52b788; padding: 4px 10px; font-size: 0.8rem;" onclick="NotBloodAssets.restartNow()">Restart Now</button>
+        </div>
+
+        <div id="asset-dropzone" onclick="document.getElementById('asset-file-picker').click()">
+          <div style="font-size: 1.5rem; margin-bottom: 4px;">&#128194;</div>
+          <strong style="color: #e52521; font-size: 0.95rem;">Drag &amp; Drop Blood Game Folder, Files, or .ZIP</strong>
+          <div style="font-size: 0.75rem; color: #999; margin-top: 4px;">
+            Supports GOG / Steam <em>One Unit: Whole Blood</em> directory, individual RFF / ART files, or zipped packages.<br>
+            Files persist in browser storage (IndexedDB) and are <strong>never</strong> uploaded to a server.
+          </div>
+        </div>
+
+        <div class="mp-row" style="margin-bottom: 12px;">
+          <input type="file" id="asset-file-picker" multiple style="display: none;" onchange="NotBloodAssets.handleFileInput(this.files)">
+          <input type="file" id="asset-folder-picker" webkitdirectory directory multiple style="display: none;" onchange="NotBloodAssets.handleFileInput(this.files)">
+          <button class="mp-action-btn secondary" style="flex: 1; padding: 6px 8px; font-size: 0.8rem;" onclick="document.getElementById('asset-file-picker').click()">Choose Files...</button>
+          <button class="mp-action-btn secondary" style="flex: 1; padding: 6px 8px; font-size: 0.8rem;" onclick="document.getElementById('asset-folder-picker').click()">Choose Game Folder...</button>
+        </div>
+
+        <div id="asset-progress-row" style="display: none; margin-bottom: 12px;">
+          <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: #ffb703; margin-bottom: 4px;">
+            <span id="asset-progress-label">Saving files to IndexedDB...</span>
+            <span id="asset-progress-pct">0%</span>
+          </div>
+          <div class="progress-bar-container" style="width: 100%; height: 6px; margin-top: 0;">
+            <div id="asset-progress-bar" style="width: 0%; height: 100%; background: #2b7a0b; transition: width 0.1s;"></div>
+          </div>
+        </div>
+
+        <div class="mp-section">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <h3 style="margin-bottom: 0;">Asset Audit Checklist</h3>
+            <div style="display: flex; gap: 6px;">
+              <button class="mp-action-btn secondary" style="font-size: 0.72rem; padding: 2px 6px;" onclick="NotBloodAssets.audit()">Re-scan</button>
+              <button class="mp-action-btn secondary" style="font-size: 0.72rem; padding: 2px 6px; color: #ff8080;" onclick="NotBloodAssets.clearAssets()">Reset</button>
+            </div>
+          </div>
+          <table class="asset-audit-table">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Target Files</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="asset-audit-body">
+              <tr><td>Base Game Data</td><td>BLOOD.RFF, SOUNDS.RFF, GUI.RFF</td><td><span class="asset-badge shareware">Shareware</span></td></tr>
+              <tr><td>Full Artwork Tiles</td><td>TILES000.ART &ndash; TILES017.ART</td><td><span class="asset-badge shareware">Ep 1 Only (TILES000)</span></td></tr>
+              <tr><td>Expansions</td><td>CRYPTIC.INI, CP01&ndash;10.MAP, Plasma Pak</td><td><span class="asset-badge missing">Not Found</span></td></tr>
+              <tr><td>CD Ambient Audio</td><td>blood02.ogg &ndash; blood09.ogg</td><td><span class="asset-badge shareware">MIDI Fallback</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
 
-    <div id="overlay">
-      <h1>NotBlood</h1>
-      <p>Blood (1997) &bull; WebAssembly Port</p>
-      <div id="status">Downloading WebAssembly binary and game assets...</div>
-      <div class="progress-bar-container" id="progress-container">
-        <div id="progress-bar"></div>
-      </div>
-      <button id="click-to-play-btn" onclick="startGame()">Click to Enter the Crypt</button>
-      <div class="controls-hint">
-        WASD to Move &bull; Mouse to Aim &amp; Shoot &bull; Space/E to Open/Use &bull; Esc for Menu<br>
-        Right-Click for Alt-Fire &bull; Mouse Wheel for Weapons &bull; Bloodbath (MP) in Top Bar<br>
-        PC Gamepad Supported (Hold Y for Radial Weapon Wheel &bull; LT/RT Fire &bull; Dual-Rumble)
+    <!-- Hidden compatibility containers for external references -->
+    <div id="assets-modal" style="display: none;" aria-hidden="true"></div>
+    <div id="mp-modal" style="display: none;" aria-hidden="true"></div>
+    <div id="mp-btn" style="display: none;" aria-hidden="true"></div>
+
+    <canvas id="canvas" class="aspect-4-3" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+    <div id="save-toast">Game saved to browser storage</div>
+
+    <!-- Minimalist Bottom Loading Bar -->
+    <div id="loader-bottom">
+      <div id="status" class="loader-status">Initializing engine...</div>
+      <div id="progress-container" class="loader-track">
+        <div id="progress-bar" class="loader-fill"></div>
       </div>
     </div>
+
+    <!-- Compatibility dummy elements for legacy scripts -->
+    <button id="click-to-play-btn" style="display: none;" aria-hidden="true"></button>
+    <div id="overlay" style="display: none;" aria-hidden="true"></div>
   </div>
 
   <script>
@@ -663,7 +785,7 @@
     }
 
     function lockPointer() {
-      if (document.getElementById('mp-modal').classList.contains('open')) return;
+      if (window.NotBloodMenu && NotBloodMenu.isOpen()) return;
       if (canvas.requestPointerLock) {
         canvas.requestPointerLock();
       } else if (canvas.mozRequestPointerLock) {
@@ -757,7 +879,9 @@
     function startGame() {
       gameStarted = true;
       resumeAudio();
-      overlay.classList.add('hidden');
+      var loader = document.getElementById('loader-bottom');
+      if (loader) loader.classList.add('fade-out');
+      if (overlay) overlay.classList.add('hidden');
       lockPointer();
       canvas.focus();
       if (pendingInviteRoom) {
@@ -770,7 +894,10 @@
     }
 
     canvas.addEventListener('mousedown', function() {
-      if (document.getElementById('mp-modal').classList.contains('open')) return;
+      if (window.NotBloodMenu && NotBloodMenu.isOpen()) {
+        NotBloodMenu.close();
+        return;
+      }
       canvas.focus();
       resumeAudio();
       if (gameStarted && !isPointerLocked) {
@@ -779,7 +906,7 @@
     });
 
     canvas.addEventListener('click', function() {
-      if (document.getElementById('mp-modal').classList.contains('open')) return;
+      if (window.NotBloodMenu && NotBloodMenu.isOpen()) return;
       canvas.focus();
       resumeAudio();
       if (!isPointerLocked) {
@@ -794,6 +921,96 @@
       e.preventDefault();
       return false;
     });
+
+    /* =========================================================================
+       Minimalist Corner Menu & Slide-Out Panel Controller (window.NotBloodMenu)
+       ========================================================================= */
+    var NotBloodMenu = (function() {
+      var panel = document.getElementById('side-panel');
+      var toggleBtn = document.getElementById('menu-toggle-btn');
+      var badge = document.getElementById('menu-badge');
+      var isOpen = false;
+
+      function open(tabName) {
+        if (document.pointerLockElement || document.mozPointerLockElement || document.webkitPointerLockElement) {
+          document.exitPointerLock?.();
+        }
+        isOpen = true;
+        if (panel) panel.classList.add('open');
+        if (toggleBtn) toggleBtn.classList.add('active');
+        if (tabName) {
+          switchTab(tabName);
+        }
+      }
+
+      function close() {
+        isOpen = false;
+        if (panel) panel.classList.remove('open');
+        if (toggleBtn) toggleBtn.classList.remove('active');
+        if (gameStarted) {
+          canvas.focus();
+        }
+      }
+
+      function toggle() {
+        if (isOpen) close();
+        else open();
+      }
+
+      function switchTab(tabName) {
+        var tabs = ['game', 'mp', 'assets'];
+        tabs.forEach(function(t) {
+          var btn = document.getElementById('tab-btn-' + t);
+          var content = document.getElementById('tab-content-' + t);
+          if (btn) btn.classList.toggle('active', t === tabName);
+          if (content) content.classList.toggle('active', t === tabName);
+        });
+        if (tabName === 'mp' && window.NotBloodNet) {
+          NotBloodNet.refreshRoomList();
+        } else if (tabName === 'assets' && window.NotBloodAssets) {
+          NotBloodAssets.audit();
+        }
+      }
+
+      function setBadge(visible, pulse) {
+        if (!badge) return;
+        badge.style.display = visible ? 'block' : 'none';
+        if (pulse) badge.classList.add('pulsing');
+        else badge.classList.remove('pulsing');
+      }
+
+      window.addEventListener('keydown', function(e) {
+        if (e.key === 'F10') {
+          e.preventDefault();
+          e.stopPropagation();
+          toggle();
+          return;
+        }
+        if (isOpen && e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          close();
+          return;
+        }
+      }, true);
+
+      window.addEventListener('mousedown', function(e) {
+        if (!isOpen) return;
+        if (panel && !panel.contains(e.target) && toggleBtn && !toggleBtn.contains(e.target)) {
+          close();
+        }
+      });
+
+      return {
+        open: open,
+        close: close,
+        toggle: toggle,
+        switchTab: switchTab,
+        setBadge: setBadge,
+        isOpen: function() { return isOpen; }
+      };
+    })();
+    window.NotBloodMenu = NotBloodMenu;
 
     /* =========================================================================
        Bloodbath WebSocket Multiplayer Bridge (window.NotBloodNet)
@@ -812,7 +1029,7 @@
       var joinRoomInput = document.getElementById('mp-join-room');
       var maxPlayersSelect = document.getElementById('mp-max-players');
       var modal = document.getElementById('mp-modal');
-      var mpBtn = document.getElementById('mp-btn');
+      var mpBtn = document.getElementById('tab-btn-mp') || document.getElementById('mp-btn');
       var startNowBtn = document.getElementById('mp-start-now-btn');
       var modalStartBtn = document.getElementById('mp-modal-start-btn');
       var modalDiscBtn = document.getElementById('mp-modal-disc-btn');
@@ -1039,6 +1256,9 @@
         if (startNowBtn) startNowBtn.style.display = canEarlyStart ? 'inline-block' : 'none';
         if (modalStartBtn) modalStartBtn.style.display = canEarlyStart ? 'inline-block' : 'none';
         if (modalDiscBtn) modalDiscBtn.style.display = (mode !== 0) ? 'inline-block' : 'none';
+        if (window.NotBloodMenu) {
+          NotBloodMenu.setBadge(mode !== 0, canEarlyStart);
+        }
         if (modalStatus) {
           if (mode === 1) {
             modalStatus.textContent = 'Hosting Room [' + currentRoom + '] • Waiting (' + players + '/' + maxPlayers + ')';
@@ -1165,46 +1385,24 @@
       }
 
       function toggleModal() {
-        if (modal.classList.contains('open')) {
-          closeModal();
-        } else {
-          openModal();
+        if (window.NotBloodMenu) {
+          if (NotBloodMenu.isOpen()) NotBloodMenu.close();
+          else NotBloodMenu.open('mp');
         }
       }
 
       function openModal() {
-        if (document.pointerLockElement || document.mozPointerLockElement || document.webkitPointerLockElement) {
-          document.exitPointerLock?.();
+        if (window.NotBloodMenu) {
+          NotBloodMenu.open('mp');
         }
-        modal.classList.add('open');
-        refreshRoomList();
       }
 
       function closeModal() {
-        modal.classList.remove('open');
-        if (gameStarted) {
-          canvas.focus();
+        if (window.NotBloodMenu) {
+          NotBloodMenu.close();
         }
       }
 
-      window.addEventListener('keydown', function(e) {
-        var assetsModal = document.getElementById('assets-modal');
-        if (assetsModal && assetsModal.classList.contains('open')) {
-          if (e.key === 'Escape') {
-            e.stopPropagation();
-            NotBloodAssets.closeModal();
-            return;
-          }
-        }
-        if (modal.classList.contains('open')) {
-          if (e.key === 'Escape') {
-            e.stopPropagation();
-            closeModal();
-          } else {
-            e.stopPropagation();
-          }
-        }
-      }, true);
 
       return {
         hostFromEngine: hostFromEngine,
@@ -1244,14 +1442,15 @@
       var hasRetailAssets = false;
 
       function openModal() {
-        if (document.pointerLockElement) document.exitPointerLock?.();
-        if (modal) modal.classList.add('open');
-        audit();
+        if (window.NotBloodMenu) {
+          NotBloodMenu.open('assets');
+        }
       }
 
       function closeModal() {
-        if (modal) modal.classList.remove('open');
-        if (gameStarted) canvas.focus();
+        if (window.NotBloodMenu) {
+          NotBloodMenu.close();
+        }
       }
 
       function restartNow() {
@@ -1750,8 +1949,8 @@
           return;
         }
 
-        // Allow starting the game from the launch overlay using A (0) or Start (9)
-        if (!gameStarted && playBtn && playBtn.style.display === 'block') {
+        // Allow starting the game using A (0) or Start (9)
+        if (!gameStarted) {
           if ((gp.buttons[0] && gp.buttons[0].pressed) || (gp.buttons[9] && gp.buttons[9].pressed)) {
             startGame();
           }
@@ -1872,12 +2071,10 @@
         }
       }],
       postRun: [function() {
-        statusElem.textContent = "Engine initialized!";
-        progressContainer.style.display = 'none';
-        playBtn.style.display = 'block';
         if (typeof NotBloodUI !== 'undefined') {
           NotBloodUI.init();
         }
+        startGame();
       }],
       syncFS: function(reason) {
         syncIDBFS(reason);
@@ -1924,8 +2121,12 @@
     };
 
     window.onerror = function(event) {
-      statusElem.textContent = 'Error: ' + event;
-      statusElem.style.color = '#ff4d4d';
+      if (statusElem) {
+        statusElem.textContent = 'Error: ' + event;
+        statusElem.style.color = '#ff4d4d';
+      }
+      var loader = document.getElementById('loader-bottom');
+      if (loader) loader.classList.remove('fade-out');
     };
 
     // Dynamically load notblood.js from same directory or parent directory
