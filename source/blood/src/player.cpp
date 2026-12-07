@@ -471,7 +471,7 @@ char powerupActivate(PLAYER *pPlayer, int nPowerUp)
             else if (isShrinked(pPlayer->pSprite)) playerDeactivateShrooms(pPlayer);
             else {
                 playerSizeGrow(pPlayer, 2);
-                if (powerupCheck(&gPlayer[pPlayer->pSprite->type - kDudePlayer1], kPwUpShadowCloak) > 0) {
+                if (powerupCheck(&gPlayer[playerIndexFromDudeType(pPlayer->pSprite->type)], kPwUpShadowCloak) > 0) {
                     powerupDeactivate(pPlayer, kPwUpShadowCloak);
                     pPlayer->pwUpTime[kPwUpShadowCloak] = 0;
                 }
@@ -1095,7 +1095,7 @@ static void playerResetTeamId(int nPlayer, int bNewLevel)
         pPlayer->teamIdPal = pPlayer->teamId&3;
 }
 
-const int nZoneRandList[kMaxPlayers][kMaxPlayers] = {
+const int nZoneRandList[8][8] = {
     {0, 7, 6, 5, 4, 3, 2, 1},
     {1, 2, 3, 4, 5, 6, 7, 0},
     {2, 0, 5, 3, 4, 1, 6, 7},
@@ -1161,7 +1161,8 @@ void playerStart(int nPlayer, int bNewLevel)
         if ((gGameOptions.nGameType >= kGameTypeBloodBath) && (gGameOptions.uNetGameFlags&kNetGameFlagSpawnSmart)) { // search for a safe random spawn for bloodbath/teams mode
             const int nSearchList = zoneId;
             for (int nZone = 0; nZone < kMaxPlayers; nZone++) {
-                pStartZone = &gStartZone[nZoneRandList[nSearchList][nZone]];
+                const int candZone = (nZoneRandList[nSearchList & 7][nZone & 7] + (nZone & ~7)) % kMaxPlayers;
+                pStartZone = &gStartZone[candZone];
                 char bSpawnTooClose = false;
                 for (int i = connecthead; i >= 0; i = connectpoint2[i]) { // check every connected player
                     if (!gPlayer[i].pSprite || !gPlayer[i].pXSprite) // invalid player, skip
@@ -1190,7 +1191,7 @@ void playerStart(int nPlayer, int bNewLevel)
                 }
                 if (!bSpawnTooClose) // if we found a safe spawn point, quit searching
                 {
-                    zoneId = nZoneRandList[nSearchList][nZone];
+                    zoneId = candZone;
                     break;
                 }
             }
@@ -1231,7 +1232,8 @@ void playerStart(int nPlayer, int bNewLevel)
     pPlayer->pSprite = pSprite;
     pPlayer->pXSprite = pXSprite;
     pPlayer->nSprite = pSprite->index;
-    DUDEINFO *pDudeInfo = &dudeInfo[kDudePlayer1 + nPlayer - kDudeBase];
+    const int playerDudeType = dudeTypeFromPlayerIndex(nPlayer);
+    DUDEINFO *pDudeInfo = &dudeInfo[playerDudeType - kDudeBase];
     pPlayer->pDudeInfo = pDudeInfo;
     playerSetRace(pPlayer, kModeHuman);
     playerResetPosture(pPlayer);
@@ -1247,7 +1249,7 @@ void playerStart(int nPlayer, int bNewLevel)
         pSprite->pal = playerColorPalDefault(pPlayer->teamIdPal);
     pPlayer->angold = pSprite->ang = pStartZone->ang;
     pPlayer->q16ang = fix16_from_int(pSprite->ang);
-    pSprite->type = kDudePlayer1+nPlayer;
+    pSprite->type = playerDudeType;
     pSprite->clipdist = pDudeInfo->clipdist;
     pSprite->flags = 15;
     pXSprite->burnTime = 0;
@@ -2595,9 +2597,9 @@ void playerFrag(PLAYER *pKiller, PLAYER *pVictim)
     dassert(pVictim != NULL);
     
     char buffer[128] = "";
-    int nKiller = pKiller->pSprite->type-kDudePlayer1;
+    int nKiller = playerIndexFromDudeType(pKiller->pSprite->type);
     dassert(nKiller >= 0 && nKiller < kMaxPlayers);
-    int nVictim = pVictim->pSprite->type-kDudePlayer1;
+    int nVictim = playerIndexFromDudeType(pVictim->pSprite->type);
     dassert(nVictim >= 0 && nVictim < kMaxPlayers);
     const ClockTicks kKillingSpreeTime = kTicRate * 5; // five seconds window for kill sprees
     const char bKillingSpreeStopped = !VanillaMode() && (gGameOptions.nGameType >= kGameTypeBloodBath) && gMultiKill && (gMultiKillsFrags[nVictim] >= 5) && ((gFrameClock - gMultiKillsTicks[nVictim]) < kKillingSpreeTime);
@@ -2746,7 +2748,7 @@ void FragPlayer(PLAYER *pPlayer, int nSprite)
         pSprite = &sprite[nSprite];
     if (pSprite && IsPlayerSprite(pSprite) && !gPlayerRoundEnding)
     {
-        PLAYER *pKiller = &gPlayer[pSprite->type - kDudePlayer1];
+        PLAYER *pKiller = &gPlayer[playerIndexFromDudeType(pSprite->type)];
         playerFrag(pKiller, pPlayer);
         int nTeam1 = pKiller->teamId&1;
         int nTeam2 = pPlayer->teamId&1;
@@ -2773,7 +2775,7 @@ void FragPlayer(PLAYER *pPlayer, int nSprite)
         }
     }
     if (gGameOptions.uNetGameFlags&kNetGameFlagScoresLimitMask)
-        playerProcessRoundCheck(pSprite && IsPlayerSprite(pSprite) ? &gPlayer[pSprite->type - kDudePlayer1] : pPlayer);
+        playerProcessRoundCheck(pSprite && IsPlayerSprite(pSprite) ? &gPlayer[playerIndexFromDudeType(pSprite->type)] : pPlayer);
 }
 
 void playerInitRoundCheck(void)
@@ -3332,7 +3334,7 @@ void PlayerSurvive(int, int nXSprite)
         sfxPlay3DSound(pSprite, 3009, 0, 6);
         if (IsPlayerSprite(pSprite))
         {
-            PLAYER *pPlayer = &gPlayer[pSprite->type-kDudePlayer1];
+            PLAYER *pPlayer = &gPlayer[playerIndexFromDudeType(pSprite->type)];
             if (pPlayer == gMe)
                 viewSetMessage("I LIVE...AGAIN!!");
             else

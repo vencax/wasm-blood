@@ -31,6 +31,11 @@
 #include "sdl_inc.h"
 #include "vfs.h"
 
+#if SDL_MAJOR_VERSION >= 3
+#define SDL_setenv SDL_setenv_unsafe
+#define SDL_unsetenv SDL_unsetenv_unsafe
+#endif
+
 #ifdef __ANDROID__
 #include "duke3d.h"
 #include "android.h"
@@ -57,7 +62,9 @@ static int MixBufferCurrent;
 static int MixBufferUsed;
 static void (*MixCallBack)(void);
 
-#if (SDL_MAJOR_VERSION >= 2)
+#if (SDL_MAJOR_VERSION >= 3)
+static SDL_AudioStream *audio_stream;
+#elif (SDL_MAJOR_VERSION >= 2)
 static SDL_AudioDeviceID audio_dev;
 #endif
 
@@ -100,6 +107,28 @@ static void fillData(void * userdata, Uint8 * ptr, int remaining)
         }
     }
 }
+
+#if SDL_MAJOR_VERSION >= 3
+static void SDLCALL fillDataSDL3(void *userdata, SDL_AudioStream *stream, int additional_amount, int total_amount)
+{
+    UNREFERENCED_PARAMETER(userdata);
+    UNREFERENCED_PARAMETER(total_amount);
+
+    if (!MixBuffer || !MixCallBack || additional_amount <= 0)
+        return;
+
+    uint8_t temp[2048];
+    int remaining = additional_amount;
+
+    while (remaining > 0)
+    {
+        int chunk = min((int)sizeof(temp), remaining);
+        fillData(nullptr, temp, chunk);
+        SDL_PutAudioStreamData(stream, temp, chunk);
+        remaining -= chunk;
+    }
+}
+#endif
 
 int SDLDrv_GetError(void) { return ErrorCode; }
 
@@ -167,7 +196,11 @@ int SDLDrv_PCM_Init(int *mixrate, int *numchannels, void * initdata)
 
     if (!(inited & SDL_INIT_AUDIO))
     {
+#if SDL_MAJOR_VERSION >= 3
+        err        = SDL_InitSubSystem(SDL_INIT_AUDIO) ? 0 : -1;
+#else
         err        = SDL_InitSubSystem(SDL_INIT_AUDIO);
+#endif
         StartedSDL = SDL_WasInit(SDL_INIT_AUDIO);
     }
 
@@ -177,6 +210,25 @@ int SDLDrv_PCM_Init(int *mixrate, int *numchannels, void * initdata)
         return SDLErr_Error;
     }
 
+#if (SDL_MAJOR_VERSION >= 3)
+    SDL_AudioSpec spec = {};
+    spec.freq = *mixrate;
+    spec.format = SDL_AUDIO_S16;
+    spec.channels = *numchannels;
+
+    audio_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, fillDataSDL3, nullptr);
+    if (!audio_stream)
+    {
+        ErrorCode = SDLErr_OpenAudio;
+        return SDLErr_Error;
+    }
+
+    if (auto drv = SDL_GetCurrentAudioDriver())
+        VLOG_F(LOG_ASS, "Using SDL3 %s driver", drv);
+
+    Initialised = 1;
+    return SDLErr_Ok;
+#else
     int chunksize = 512;
 #ifdef __ANDROID__
     chunksize = droidinfo.audio_buffer_size;
@@ -194,7 +246,11 @@ int SDLDrv_PCM_Init(int *mixrate, int *numchannels, void * initdata)
     SDL_AudioSpec actual = {};
 
 #if (SDL_MAJOR_VERSION >= 2)
+#ifdef __EMSCRIPTEN__
+    audio_dev = err = SDL_OpenAudioDevice(nullptr, 0, &spec, &actual, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
+#else
     audio_dev = err = SDL_OpenAudioDevice(nullptr, 0, &spec, &actual, 0);
+#endif
 #else
     err = !SDL_OpenAudio(&spec, &actual);
 #endif
@@ -270,12 +326,21 @@ int SDLDrv_PCM_Init(int *mixrate, int *numchannels, void * initdata)
 
     Initialised = 1;
     return SDLErr_Ok;
+#endif
 }
 
 void SDLDrv_PCM_Shutdown(void)
 {
     if (!Initialised)
         return;
+
+#if SDL_MAJOR_VERSION >= 3
+    if (audio_stream)
+    {
+        SDL_DestroyAudioStream(audio_stream);
+        audio_stream = nullptr;
+    }
+#endif
 
     if (StartedSDL)
         SDL_QuitSubSystem(StartedSDL);
@@ -309,7 +374,9 @@ int SDLDrv_PCM_BeginPlayback(char *BufferStart, int BufferSize,
     // prime the buffer
     MixCallBack();
 
-#if (SDL_MAJOR_VERSION >= 2)
+#if (SDL_MAJOR_VERSION >= 3)
+    SDL_ResumeAudioStreamDevice(audio_stream);
+#elif (SDL_MAJOR_VERSION >= 2)
     SDL_PauseAudioDevice(audio_dev, 0);
 #else
     SDL_PauseAudio(0);
@@ -324,7 +391,9 @@ void SDLDrv_PCM_StopPlayback(void)
     if (!Initialised || !Playing)
         return;
 
-#if (SDL_MAJOR_VERSION >= 2)
+#if (SDL_MAJOR_VERSION >= 3)
+    SDL_PauseAudioStreamDevice(audio_stream);
+#elif (SDL_MAJOR_VERSION >= 2)
     SDL_PauseAudioDevice(audio_dev, 1);
 #else
     SDL_PauseAudio(1);
@@ -335,7 +404,9 @@ void SDLDrv_PCM_StopPlayback(void)
 
 void SDLDrv_PCM_Lock(void)
 {
-#if (SDL_MAJOR_VERSION >= 2)
+#if (SDL_MAJOR_VERSION >= 3)
+    SDL_LockAudioStream(audio_stream);
+#elif (SDL_MAJOR_VERSION >= 2)
     SDL_LockAudioDevice(audio_dev);
 #else
     SDL_LockAudio();
@@ -344,7 +415,9 @@ void SDLDrv_PCM_Lock(void)
 
 void SDLDrv_PCM_Unlock(void)
 {
-#if (SDL_MAJOR_VERSION >= 2)
+#if (SDL_MAJOR_VERSION >= 3)
+    SDL_UnlockAudioStream(audio_stream);
+#elif (SDL_MAJOR_VERSION >= 2)
     SDL_UnlockAudioDevice(audio_dev);
 #else
     SDL_UnlockAudio();

@@ -145,7 +145,7 @@ imgui_obj := $(obj)/$(imgui)
 imgui_excl :=
 
 ifneq ($(RENDERTYPE),SDL)
-    imgui_excl += imgui_impl_sdl2.cpp
+    imgui_excl += imgui_impl_sdl3.cpp
 endif
 ifneq ($(RENDERTYPE),WIN)
     imgui_excl += imgui_impl_win32.cpp
@@ -463,7 +463,9 @@ blood_cflags := -I$(blood_src)
 blood_game_deps := audiolib mact libsmackerdec
 
 ifneq (0,$(NETCODE))
-    blood_game_deps += enet
+    ifneq ($(PLATFORM),EMSCRIPTEN)
+        blood_game_deps += enet
+    endif
 endif
 
 blood_game := notblood
@@ -693,7 +695,17 @@ define BUILDRULE
 $$($1_$2)$$(EXESUFFIX): $$(foreach i,$(call getdeps,$1,$2),$$(call expandobjs,$$i)) $$($1_$2_miscdeps) | $$($1_$2_orderonlydeps)
 	$$(LINK_STATUS)
 	$$(call MKDIR,"$$(obj)/$$($1_$2)_dump")
+ifeq ($$(PLATFORM),EMSCRIPTEN)
+ifneq (0,$$(EM_SINGLE_FILE))
+	$$(call MKDIR,"obj/standalone")
+	$$(RECIPE_IF) $$(LINKER) $$(call LF,$$(obj)/$$($1_$2)_dump) -o obj/standalone/$$($1_$2)$$(EXESUFFIX) $$^ $$(GUI_LIBS) $$($1_$2_ldflags) $$(LIBDIRS) $$(LIBS) $$(RECIPE_RESULT_LINK)
+	cp -f "obj/standalone/$$($1_$2)$$(EXESUFFIX)" "$$@"
+else
 	$$(RECIPE_IF) $$(LINKER) $$(call LF,$$(obj)/$$($1_$2)_dump) -o $$@ $$^ $$(GUI_LIBS) $$($1_$2_ldflags) $$(LIBDIRS) $$(LIBS) $$(RECIPE_RESULT_LINK)
+endif
+else
+	$$(RECIPE_IF) $$(LINKER) $$(call LF,$$(obj)/$$($1_$2)_dump) -o $$@ $$^ $$(GUI_LIBS) $$($1_$2_ldflags) $$(LIBDIRS) $$(LIBS) $$(RECIPE_RESULT_LINK)
+endif
 ifeq ($$(PLATFORM),WII)
 ifneq ($$(ELF2DOL),)
 	$$(ELF2DOL) $$@ $$($1_$2)$$(DOLSUFFIX)

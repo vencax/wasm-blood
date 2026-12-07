@@ -361,12 +361,20 @@ const char *gPlayerNames[kMaxPlayers] =
     "Zealot",
     "Phantasm",
     "Cerberus",
+    "HellHound",
+    "GillBeast",
+    "ChokingGrasp",
+    "Spider",
+    "Acolyte",
+    "Beast",
+    "StoneGargoyle",
+    "Ophelia",
 };
 
 void CONFIG_SetDefaultPlayerName()
 {
     time_t rawtime = time(NULL);
-    Bstrcpy(szPlayerName, gPlayerNames[rawtime&7]);
+    Bstrcpy(szPlayerName, gPlayerNames[rawtime & (kMaxPlayers - 1)]);
 }
 
 
@@ -387,7 +395,23 @@ void CONFIG_SetDefaults(void)
     gSetup.xdim = droidinfo.screen_width;
     gSetup.ydim = droidinfo.screen_height;
 #else
-# if defined RENDERTYPESDL && SDL_MAJOR_VERSION > 1
+# if defined RENDERTYPESDL && SDL_MAJOR_VERSION >= 3
+    uint32_t inited = SDL_WasInit(SDL_INIT_VIDEO);
+    if (inited == 0)
+        SDL_Init(SDL_INIT_VIDEO);
+    else if (!(inited & SDL_INIT_VIDEO))
+        SDL_InitSubSystem(SDL_INIT_VIDEO);
+
+    int count = 0;
+    SDL_DisplayID *displays = SDL_GetDisplays(&count);
+    const SDL_DisplayMode *dm = (displays && count > 0) ? SDL_GetDesktopDisplayMode(displays[0]) : nullptr;
+    if (dm)
+    {
+        gSetup.xdim = dm->w;
+        gSetup.ydim = dm->h;
+    }
+    else
+# elif defined RENDERTYPESDL && SDL_MAJOR_VERSION > 1
     uint32_t inited = SDL_WasInit(SDL_INIT_VIDEO);
     if (inited == 0)
         SDL_Init(SDL_INIT_VIDEO);
@@ -429,7 +453,7 @@ void CONFIG_SetDefaults(void)
 #endif
 
     gSetup.usejoystick = 1;
-    gSetup.joystickrumble = 0;
+    gSetup.joystickrumble = 1;
 
     gSetup.forcesetup       = 1;
     gSetup.noautoload       = 1;
@@ -463,8 +487,8 @@ void CONFIG_SetDefaults(void)
     gCustomPaletteInvert = 0;
     //ud.config.ShowWeapons     = 0;
     SoundToggle     = 1;
-    CDAudioToggle = 0;
-    CDAudioFallback = 0;
+    CDAudioToggle = 1;
+    CDAudioFallback = 1;
     DopplerToggle = 1;
     MusicDevice = ASS_SF2;
     Bstrcpy(SF2_BankFile, "notblood.sf2");
@@ -552,7 +576,7 @@ void CONFIG_SetDefaults(void)
     gTurnSpeed = 92;
     gTurnAcceleration = 1;
     gCenterViewOnDrop = 0;
-    gTargetAimAssist = 0;
+    gTargetAimAssist = 1;
     gRadialMenuToggle = 0;
     gRadialMenuPosition = 240;
     gRadialMenuDimBackground = 1;
@@ -1316,6 +1340,9 @@ void CONFIG_WriteSetup(uint32_t flags)
     OSD_Printf("Wrote %s\n",SetupFilename);
     CONFIG_WriteSettings();
     Bfflush(NULL);
+#ifdef __EMSCRIPTEN__
+    wasm_sync_fs("Settings saved");
+#endif
 }
 
 #if 0

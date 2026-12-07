@@ -23,14 +23,17 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "build.h"
 #include "mmulti.h"
 #include "pragmas.h"
-#ifndef NETCODE_DISABLE
+#if !defined(NETCODE_DISABLE) && !defined(__EMSCRIPTEN__)
 #include "enet.h"
+#elif defined(__EMSCRIPTEN__)
+#include <emscripten.h>
 #endif
 #include "compat.h"
 #include "callback.h"
 #include "chatpipe.h"
 #include "config.h"
 #include "controls.h"
+#include "demo.h"
 #include "eventq.h"
 #include "globals.h"
 #include "network.h"
@@ -39,29 +42,31 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "seq.h"
 #include "sfx.h"
 #include "sound.h"
+#include "fx_man.h"
 #include "view.h"
+#include "joystick.h"
 
-char packet[576];
+char packet[1024];
 bool gStartNewGame = 0;
 PACKETMODE gPacketMode = PACKETMODE_1;
 ClockTicks gNetFifoClock = 0;
 int gNetFifoTail = 0;
-int gNetFifoHead[8];
+int gNetFifoHead[kMaxPlayers];
 int gPredictTail = 0;
 int gNetFifoMasterTail = 0;
-GINPUT gFifoInput[256][8];
-int myMinLag[8];
+GINPUT gFifoInput[256][kMaxPlayers];
+int myMinLag[kMaxPlayers];
 int otherMinLag = 0;
 int myMaxLag = 0;
 unsigned int gChecksum[4];
-unsigned int gCheckFifo[256][8][4];
-int gCheckHead[8];
+unsigned int gCheckFifo[256][kMaxPlayers][4];
+int gCheckHead[kMaxPlayers];
 int gSendCheckTail = 0;
 int gCheckTail = 0;
 int gInitialNetPlayers = 0;
 int gBufferJitter = 1;
-int gPlayerTyping[8];
-int gPlayerReady[8];
+int gPlayerTyping[kMaxPlayers];
+int gPlayerReady[kMaxPlayers];
 bool bNoResend = true;
 bool gRobust = false;
 bool bOutOfSync = false;
@@ -80,21 +85,6 @@ const short kNetVersion = 0x248;
 PKT_STARTGAME gPacketStartGame;
 
 #ifndef NETCODE_DISABLE
-ENetAddress gNetENetAddress;
-ENetAddress gNetENetAddressLocal;
-ENetHost *gNetENetServer;
-ENetHost *gNetENetClient;
-ENetPeer *gNetENetPeer;
-ENetPeer *gNetPlayerPeer[kMaxPlayers];
-bool gNetENetInit = false;
-
-#define kENetFifoSize 2048
-
-//ENetPacket *gNetServerPacketFifo[kENetFifoSize];
-//int gNetServerPacketHead, gNetServerPacketTail;
-ENetPacket *gNetPacketFifo[kENetFifoSize];
-int gNetPacketHead, gNetPacketTail;
-
 enum BLOOD_ENET_CHANNEL {
     BLOOD_ENET_SERVICE = 0,
     BLOOD_ENET_GAME,
@@ -112,6 +102,22 @@ struct PKT_CONNECTINFO {
     short connecthead;
     short connectpoint2[kMaxPlayers];
 };
+
+#define kENetFifoSize 2048
+bool gNetENetInit = false;
+
+#if !defined(__EMSCRIPTEN__)
+ENetAddress gNetENetAddress;
+ENetAddress gNetENetAddressLocal;
+ENetHost *gNetENetServer;
+ENetHost *gNetENetClient;
+ENetPeer *gNetENetPeer;
+ENetPeer *gNetPlayerPeer[kMaxPlayers];
+
+//ENetPacket *gNetServerPacketFifo[kENetFifoSize];
+//int gNetServerPacketHead, gNetServerPacketTail;
+ENetPacket *gNetPacketFifo[kENetFifoSize];
+int gNetPacketHead, gNetPacketTail;
 
 void netServerDisconnect(void)
 {
@@ -162,7 +168,270 @@ void netClientDisconnect(void)
         enet_peer_reset(gNetENetPeer);
     gNetENetPeer = NULL;
 }
-#endif
+#else // defined(__EMSCRIPTEN__)
+
+typedef void* ENetPeer;
+struct ENetPacket {
+    uint8_t *data;
+    size_t dataLength;
+};
+#define ENET_PACKET_FLAG_RELIABLE 1
+
+static ENetPacket *enet_packet_create(const void *data, size_t dataLength, uint32_t flags)
+{
+    UNREFERENCED_PARAMETER(flags);
+    ENetPacket *pkt = (ENetPacket *)Xmalloc(sizeof(ENetPacket));
+    pkt->dataLength = dataLength;
+    pkt->data = (uint8_t *)Xmalloc(dataLength > 0 ? dataLength : 1);
+    if (data && dataLength > 0)
+        memcpy(pkt->data, data, dataLength);
+    return pkt;
+}
+
+static void enet_packet_destroy(ENetPacket *pkt)
+{
+    if (!pkt)
+        return;
+    if (pkt->data)
+        Xfree(pkt->data);
+    Xfree(pkt);
+}
+
+ENetPeer gNetPlayerPeer[kMaxPlayers];
+ENetPacket *gNetPacketFifo[kENetFifoSize];
+int gNetPacketHead, gNetPacketTail;
+
+enum WasmNetEventType {
+    WASM_NET_EVT_NONE = 0,
+    WASM_NET_EVT_OPEN = 1,
+    WASM_NET_EVT_PEER_CONNECT = 2,
+    WASM_NET_EVT_PEER_DISCONNECT = 3,
+    WASM_NET_EVT_ERROR = 4,
+    WASM_NET_EVT_PACKET = 5
+};
+
+struct WasmNetEvent {
+    int type;
+    int peerId;
+    int channelID;
+    ENetPacket *packet;
+};
+
+#define kWasmEventFifoSize 2048
+static WasmNetEvent gWasmEventFifo[kWasmEventFifoSize];
+static int gWasmEventHead = 0, gWasmEventTail = 0;
+static char gWasmRoomCode[32] = "";
+static char gWasmLastError[128] = "";
+static bool gWasmEarlyStartRequested = false;
+
+enum PendingWebNetCmd {
+    WEB_NET_CMD_NONE = 0,
+    WEB_NET_CMD_HOST = 1,
+    WEB_NET_CMD_JOIN = 2,
+    WEB_NET_CMD_DISCONNECT = 3
+};
+
+static int gPendingWebNetCmd = WEB_NET_CMD_NONE;
+static char gPendingWebRoom[48] = "";
+static char gPendingWebPlayerName[32] = "";
+static int gPendingWebMaxPlayers = 4;
+
+EM_JS(void, wasm_js_net_host, (const char *room, int port, int maxPlayers, const char *playerName), {
+    if (window.NotBloodNet && window.NotBloodNet.hostFromEngine) {
+        window.NotBloodNet.hostFromEngine(UTF8ToString(room), port, maxPlayers, UTF8ToString(playerName));
+    }
+});
+
+EM_JS(void, wasm_js_net_join, (const char *address, int port, const char *playerName), {
+    if (window.NotBloodNet && window.NotBloodNet.joinFromEngine) {
+        window.NotBloodNet.joinFromEngine(UTF8ToString(address), port, UTF8ToString(playerName));
+    }
+});
+
+EM_JS(void, wasm_js_net_lock_room, (), {
+    if (window.NotBloodNet && window.NotBloodNet.lockRoom) {
+        window.NotBloodNet.lockRoom();
+    }
+});
+
+EM_JS(void, wasm_js_net_send, (int targetPeerId, int channelId, const void *dataPtr, int len), {
+    if (window.NotBloodNet && window.NotBloodNet.sendPacket) {
+        window.NotBloodNet.sendPacket(targetPeerId, channelId, dataPtr, len);
+    }
+});
+
+EM_JS(void, wasm_js_net_disconnect, (), {
+    if (window.NotBloodNet && window.NotBloodNet.disconnectFromEngine) {
+        window.NotBloodNet.disconnectFromEngine();
+    }
+});
+
+EM_JS(void, wasm_js_net_status, (int mode, const char *room, int players, int maxPlayers), {
+    if (window.NotBloodNet && window.NotBloodNet.updateEngineStatus) {
+        window.NotBloodNet.updateEngineStatus(mode, UTF8ToString(room), players, maxPlayers);
+    }
+});
+
+static void wasmPushEvent(int type, int peerId, int channelID, ENetPacket *pkt)
+{
+    int next = (gWasmEventHead + 1) % kWasmEventFifoSize;
+    if (next == gWasmEventTail)
+    {
+        if (pkt)
+            enet_packet_destroy(pkt);
+        return;
+    }
+    gWasmEventFifo[gWasmEventHead].type = type;
+    gWasmEventFifo[gWasmEventHead].peerId = peerId;
+    gWasmEventFifo[gWasmEventHead].channelID = channelID;
+    gWasmEventFifo[gWasmEventHead].packet = pkt;
+    gWasmEventHead = next;
+}
+
+static bool wasmPopEvent(WasmNetEvent *outEv)
+{
+    if (gWasmEventTail == gWasmEventHead)
+        return false;
+    *outEv = gWasmEventFifo[gWasmEventTail];
+    gWasmEventTail = (gWasmEventTail + 1) % kWasmEventFifoSize;
+    return true;
+}
+
+static void wasmClearEvents(void)
+{
+    WasmNetEvent ev;
+    while (wasmPopEvent(&ev))
+    {
+        if (ev.packet)
+            enet_packet_destroy(ev.packet);
+    }
+}
+
+extern "C" {
+
+EMSCRIPTEN_KEEPALIVE void wasm_net_on_event(int eventType, int peerId, const char *info)
+{
+    if (eventType == WASM_NET_EVT_OPEN && info && info[0])
+    {
+        Bstrncpyz(gWasmRoomCode, info, sizeof(gWasmRoomCode));
+        Bstrncpyz(gNetAddress, info, sizeof(gNetAddress));
+    }
+    else if (eventType == WASM_NET_EVT_ERROR && info)
+    {
+        Bstrncpyz(gWasmLastError, info, sizeof(gWasmLastError));
+        LOG_F(ERROR, "[WebSocket Net] %s", gWasmLastError);
+    }
+    wasmPushEvent(eventType, peerId, 0, NULL);
+}
+
+EMSCRIPTEN_KEEPALIVE void wasm_net_on_packet(int sourcePeerId, int channelId, const uint8_t *data, int dataLen)
+{
+    if (dataLen <= 0 || !data)
+        return;
+    ENetPacket *pkt = enet_packet_create(data, (size_t)dataLen, ENET_PACKET_FLAG_RELIABLE);
+    wasmPushEvent(WASM_NET_EVT_PACKET, sourcePeerId, channelId, pkt);
+}
+
+EMSCRIPTEN_KEEPALIVE void wasm_net_start_now(void)
+{
+    gWasmEarlyStartRequested = true;
+}
+
+EMSCRIPTEN_KEEPALIVE void wasm_net_host(const char *room, int maxPlayers, const char *playerName)
+{
+    if (room)
+        Bstrncpyz(gPendingWebRoom, room, sizeof(gPendingWebRoom));
+    else
+        gPendingWebRoom[0] = '\0';
+    if (playerName && playerName[0])
+        Bstrncpyz(gPendingWebPlayerName, playerName, sizeof(gPendingWebPlayerName));
+    gPendingWebMaxPlayers = ClipRange(maxPlayers, 2, kMaxPlayers);
+    gPendingWebNetCmd = WEB_NET_CMD_HOST;
+}
+
+EMSCRIPTEN_KEEPALIVE void wasm_net_join(const char *room, const char *playerName)
+{
+    if (room)
+        Bstrncpyz(gPendingWebRoom, room, sizeof(gPendingWebRoom));
+    else
+        gPendingWebRoom[0] = '\0';
+    if (playerName && playerName[0])
+        Bstrncpyz(gPendingWebPlayerName, playerName, sizeof(gPendingWebPlayerName));
+    gPendingWebNetCmd = WEB_NET_CMD_JOIN;
+}
+
+EMSCRIPTEN_KEEPALIVE void wasm_net_disconnect(void)
+{
+    gPendingWebNetCmd = WEB_NET_CMD_DISCONNECT;
+}
+
+} // extern "C"
+
+void netServerDisconnect(void)
+{
+    wasm_js_net_disconnect();
+    for (int p = 0; p < kMaxPlayers; p++)
+        gNetPlayerPeer[p] = NULL;
+}
+
+void netClientDisconnect(void)
+{
+    wasm_js_net_disconnect();
+}
+
+void netCheckPendingWebAction(void)
+{
+    if (gPendingWebNetCmd == WEB_NET_CMD_NONE)
+        return;
+    int cmd = gPendingWebNetCmd;
+    gPendingWebNetCmd = WEB_NET_CMD_NONE;
+
+    if (cmd == WEB_NET_CMD_DISCONNECT)
+    {
+        if (gNetMode != NETWORK_NONE)
+        {
+            if (numplayers > 1 && gGameStarted)
+                netBroadcastMyLogoff(false);
+            else
+            {
+                netDeinitialize();
+                netResetToSinglePlayer();
+                gQuitGame = gRestartGame = true;
+            }
+        }
+        return;
+    }
+
+    if (gPendingWebPlayerName[0])
+        Bstrncpyz(szPlayerName, gPendingWebPlayerName, sizeof(szPlayerName));
+
+    if (gDemo.bPlaying)
+        gDemo.Close();
+
+    sndStopSong();
+    FX_StopAllSounds();
+    UpdateDacs(0, true);
+
+    if (cmd == WEB_NET_CMD_HOST)
+    {
+        Bstrncpyz(gNetAddress, gPendingWebRoom, sizeof(gNetAddress));
+        gNetPlayers = gPendingWebMaxPlayers;
+        gNetMode = NETWORK_SERVER;
+        netInitialize(false);
+        gGameMenuMgr.Deactivate();
+        gQuitGame = gRestartGame = true;
+    }
+    else if (cmd == WEB_NET_CMD_JOIN)
+    {
+        Bstrncpyz(gNetAddress, gPendingWebRoom, sizeof(gNetAddress));
+        gNetMode = NETWORK_CLIENT;
+        netInitialize(false);
+        gGameMenuMgr.Deactivate();
+        gQuitGame = gRestartGame = true;
+    }
+}
+#endif // __EMSCRIPTEN__
+#endif // !NETCODE_DISABLE
 
 void netResetToSinglePlayer(void)
 {
@@ -171,6 +440,9 @@ void netResetToSinglePlayer(void)
     connectpoint2[0] = -1;
     gGameOptions.nGameType = kGameTypeSinglePlayer;
     gNetMode = NETWORK_NONE;
+#if !defined(NETCODE_DISABLE) && defined(__EMSCRIPTEN__)
+    wasm_js_net_status(0, "", 1, 1);
+#endif
     UpdateNetworkMenus();
     gGameMenuMgr.Deactivate();
     gNetNotifyProfileUpdate = false;
@@ -185,6 +457,7 @@ void netSendPacket(int nDest, char *pBuffer, int nSize)
         return;
     netUpdate();
 
+#if !defined(__EMSCRIPTEN__)
     if (gNetMode == NETWORK_SERVER)
     {
         if (gNetPlayerPeer[nDest] != NULL)
@@ -219,6 +492,38 @@ void netSendPacket(int nDest, char *pBuffer, int nSize)
         }
         enet_host_service(gNetENetClient, NULL, 0);
     }
+#else
+    char sendBuf[1100];
+    if (gNetMode == NETWORK_SERVER)
+    {
+        if (gNetPlayerPeer[nDest] != NULL)
+        {
+            char *pPBuffer = sendBuf;
+            PutPacketByte(pPBuffer, myconnectindex);
+            PutPacketBuffer(pPBuffer, pBuffer, nSize);
+            wasm_js_net_send((int)(intptr_t)gNetPlayerPeer[nDest], BLOOD_ENET_GAME, sendBuf, nSize + 1);
+        }
+    }
+    else
+    {
+        if (nDest == 0)
+        {
+            char *pPBuffer = sendBuf;
+            PutPacketByte(pPBuffer, myconnectindex);
+            PutPacketBuffer(pPBuffer, pBuffer, nSize);
+            wasm_js_net_send(0, BLOOD_ENET_GAME, sendBuf, nSize + 1);
+        }
+        else
+        {
+            char *pPBuffer = sendBuf;
+            PutPacketByte(pPBuffer, BLOOD_SERVICE_SENDTOID);
+            PutPacketByte(pPBuffer, nDest);
+            PutPacketByte(pPBuffer, myconnectindex);
+            PutPacketBuffer(pPBuffer, pBuffer, nSize);
+            wasm_js_net_send(0, BLOOD_ENET_SERVICE, sendBuf, nSize + 3);
+        }
+    }
+#endif
 
     netUpdate();
 #endif
@@ -478,22 +783,30 @@ void netGetPackets(void)
         }
         case 8: // team message
             pPacket += 4;
-            if (pPacket[0] != '/' || (pPacket[0] == '/' && (!pPacket[1] || (pPacket[1] >= '1' && pPacket[1] <= '8' && pPacket[1] - '1' == myconnectindex))))
             {
-                sprintf(buffer, !VanillaMode() ? "%s (TEAM): %s" : "%s (TEAM) : %s", gProfile[nPlayer].name, pPacket);
-                viewSetMessage(buffer, gColorMsg && !VanillaMode() ? playerColorPalMessage(gPlayer[nPlayer].teamId) : 0);
-                if (gChatSnd) // trigger message beep
-                    sndStartSample("DMRADIO", 128, -1);
+                bool bWhisper = (pPacket[0] == '/');
+                int nTarget = (bWhisper && pPacket[1]) ? atoi(pPacket + 1) : 0;
+                if (!bWhisper || !pPacket[1] || (nTarget >= 1 && nTarget <= kMaxPlayers && nTarget - 1 == myconnectindex))
+                {
+                    sprintf(buffer, !VanillaMode() ? "%s (TEAM): %s" : "%s (TEAM) : %s", gProfile[nPlayer].name, pPacket);
+                    viewSetMessage(buffer, gColorMsg && !VanillaMode() ? playerColorPalMessage(gPlayer[nPlayer].teamId) : 0);
+                    if (gChatSnd) // trigger message beep
+                        sndStartSample("DMRADIO", 128, -1);
+                }
             }
             break;
         case 3:
             pPacket += 4;
-            if (pPacket[0] != '/' || (pPacket[0] == '/' && (!pPacket[1] || (pPacket[1] >= '1' && pPacket[1] <= '8' && pPacket[1] - '1' == myconnectindex))))
             {
-                sprintf(buffer, !VanillaMode() ? "%s: %s" : "%s : %s", gProfile[nPlayer].name, pPacket);
-                viewSetMessage(buffer, gColorMsg && !VanillaMode() ? playerColorPalMessage(gPlayer[nPlayer].teamId) : 0);
-                if (gChatSnd) // trigger message beep
-                    sndStartSample("DMRADIO", 128, -1);
+                bool bWhisper = (pPacket[0] == '/');
+                int nTarget = (bWhisper && pPacket[1]) ? atoi(pPacket + 1) : 0;
+                if (!bWhisper || !pPacket[1] || (nTarget >= 1 && nTarget <= kMaxPlayers && nTarget - 1 == myconnectindex))
+                {
+                    sprintf(buffer, !VanillaMode() ? "%s: %s" : "%s : %s", gProfile[nPlayer].name, pPacket);
+                    viewSetMessage(buffer, gColorMsg && !VanillaMode() ? playerColorPalMessage(gPlayer[nPlayer].teamId) : 0);
+                    if (gChatSnd) // trigger message beep
+                        sndStartSample("DMRADIO", 128, -1);
+                }
             }
             break;
         case 4:
@@ -1030,6 +1343,16 @@ void netGetInput(void)
     netMasterUpdate();
 }
 
+#ifndef NETCODE_DISABLE
+void netPostEPacket(ENetPacket *pEPacket)
+{
+    //static int number;
+    //LOG_F(INFO, "netPostEPacket %i", number++);
+    gNetPacketFifo[gNetPacketHead] = pEPacket;
+    gNetPacketHead = (gNetPacketHead+1)%kENetFifoSize;
+}
+#endif
+
 void netInitialize(bool bConsole)
 {
     netDeinitialize();
@@ -1037,14 +1360,14 @@ void netInitialize(bool bConsole)
     netResetState();
 #ifndef NETCODE_DISABLE
     char buffer[128];
-    gNetENetServer = gNetENetClient = NULL;
-    //gNetServerPacketHead = gNetServerPacketTail = 0;
     gNetPacketHead = gNetPacketTail = 0;
     if (gNetMode == NETWORK_NONE)
     {
         netResetToSinglePlayer();
         return;
     }
+#if !defined(__EMSCRIPTEN__)
+    gNetENetServer = gNetENetClient = NULL;
     if (enet_initialize() != 0)
     {
         LOG_F(ERROR, "An error occurred while initializing ENet.");
@@ -1057,7 +1380,7 @@ void netInitialize(bool bConsole)
         ENetEvent event;
         gNetENetAddress.host = ENET_HOST_ANY;
         gNetENetAddress.port = gNetPort;
-        gNetENetServer = enet_host_create(&gNetENetAddress, 8, BLOOD_ENET_CHANNEL_MAX, 0, 0);
+        gNetENetServer = enet_host_create(&gNetENetAddress, kMaxPlayers, BLOOD_ENET_CHANNEL_MAX, 0, 0);
         if (!gNetENetServer)
         {
             LOG_F(ERROR, "An error occurred while trying to create an ENet server host.");
@@ -1313,6 +1636,351 @@ void netInitialize(bool bConsole)
     }
     gNetENetInit = true;
     gGameOptions.nGameType = kGameTypeBloodBath;
+#else // defined(__EMSCRIPTEN__)
+    wasmClearEvents();
+    gWasmEarlyStartRequested = false;
+
+    if (gNetMode == NETWORK_SERVER)
+    {
+        memset(gNetPlayerPeer, 0, sizeof(gNetPlayerPeer));
+        const char *reqRoom = "";
+        if (gNetAddress[0] && Bstrcasecmp(gNetAddress, "localhost") != 0 && Bstrcasecmp(gNetAddress, "127.0.0.1") != 0)
+            reqRoom = gNetAddress;
+        else if (gNetPort != kNetDefaultPort && gNetPort > 0)
+        {
+            Bsnprintf(gWasmRoomCode, sizeof(gWasmRoomCode), "%d", gNetPort);
+            reqRoom = gWasmRoomCode;
+        }
+
+        if (!bConsole)
+        {
+            viewLoadingScreen(gMenuPicnum, "Network Game", NULL, "Creating Bloodbath Room...");
+            videoNextPage();
+        }
+
+        wasm_js_net_host(reqRoom, gNetPort, gNetPlayers, szPlayerName);
+
+        bool bRoomOpen = false;
+        uint32_t startWait = timerGetTicks();
+        while (!bRoomOpen)
+        {
+            handleevents();
+            if (!bConsole && KB_KeyPressed(sc_Escape))
+            {
+                KB_ClearKeyDown(sc_Escape);
+                netServerDisconnect();
+                netDeinitialize();
+                netResetToSinglePlayer();
+                return;
+            }
+            WasmNetEvent ev;
+            while (wasmPopEvent(&ev))
+            {
+                if (ev.type == WASM_NET_EVT_OPEN)
+                {
+                    bRoomOpen = true;
+                    break;
+                }
+                else if (ev.type == WASM_NET_EVT_ERROR)
+                {
+                    netDeinitialize();
+                    netResetToSinglePlayer();
+                    return;
+                }
+                if (ev.packet)
+                    enet_packet_destroy(ev.packet);
+            }
+            if (timerGetTicks() - startWait > 8000)
+            {
+                LOG_F(ERROR, "Timed out creating multiplayer room on relay server.");
+                netDeinitialize();
+                netResetToSinglePlayer();
+                return;
+            }
+        }
+
+        numplayers = 1;
+        KB_ClearKeyDown(sc_Enter);
+        KB_ClearKeyDown(sc_kpad_Enter);
+        KB_ClearKeyDown(sc_Space);
+        JOYSTICK_ClearAllButtons();
+
+        wasm_js_net_status(1, gWasmRoomCode, numplayers, gNetPlayers);
+
+        auto drawWaitingScreen = [&]() {
+            if (bConsole)
+                return;
+            if (numplayers >= 2)
+                Bsnprintf(buffer, sizeof(buffer), "Room %s (%i/%i) - ENTER: Start Now", gWasmRoomCode, numplayers, gNetPlayers);
+            else
+                Bsnprintf(buffer, sizeof(buffer), "Room %s - Waiting for players (%i/%i)", gWasmRoomCode, numplayers, gNetPlayers);
+            viewLoadingScreen(gMenuPicnum, "Bloodbath Lobby", NULL, buffer);
+            videoNextPage();
+        };
+
+        drawWaitingScreen();
+
+        while (numplayers < gNetPlayers)
+        {
+            handleevents();
+            if (quitevent)
+            {
+                netServerDisconnect();
+                QuitGame();
+            }
+            if (!bConsole && KB_KeyPressed(sc_Escape))
+            {
+                KB_ClearKeyDown(sc_Escape);
+                netServerDisconnect();
+                netDeinitialize();
+                netResetToSinglePlayer();
+                return;
+            }
+            if (numplayers >= 2)
+            {
+                int32_t joyBtns = JOYSTICK_GetControllerButtons();
+                if (gWasmEarlyStartRequested ||
+                    KB_KeyPressed(sc_Enter) || KB_KeyPressed(sc_kpad_Enter) || KB_KeyPressed(sc_Space) ||
+                    (joyBtns & ((1 << CONTROLLER_BUTTON_START) | (1 << CONTROLLER_BUTTON_A))))
+                {
+                    KB_ClearKeyDown(sc_Enter);
+                    KB_ClearKeyDown(sc_kpad_Enter);
+                    KB_ClearKeyDown(sc_Space);
+                    JOYSTICK_ClearAllButtons();
+                    LOG_F(INFO, "Host initiated early start with %d players.", numplayers);
+                    break;
+                }
+            }
+
+            WasmNetEvent ev;
+            while (wasmPopEvent(&ev))
+            {
+                switch (ev.type)
+                {
+                case WASM_NET_EVT_PEER_CONNECT:
+                {
+                    LOG_F(INFO, "Client connected (peer %d)", ev.peerId);
+                    numplayers++;
+                    for (int i = 1; i < kMaxPlayers; i++)
+                    {
+                        if (gNetPlayerPeer[i] == NULL)
+                        {
+                            gNetPlayerPeer[i] = (ENetPeer)(intptr_t)ev.peerId;
+                            break;
+                        }
+                    }
+                    wasm_js_net_status(1, gWasmRoomCode, numplayers, gNetPlayers);
+                    drawWaitingScreen();
+                    break;
+                }
+                case WASM_NET_EVT_PEER_DISCONNECT:
+                {
+                    LOG_F(INFO, "Client disconnected (peer %d)", ev.peerId);
+                    numplayers = ClipLow(numplayers - 1, 1);
+                    for (int i = 1; i < kMaxPlayers; i++)
+                    {
+                        if ((int)(intptr_t)gNetPlayerPeer[i] == ev.peerId)
+                        {
+                            gNetPlayerPeer[i] = NULL;
+                            for (int j = kMaxPlayers - 1; j > i; j--)
+                            {
+                                if (gNetPlayerPeer[j])
+                                {
+                                    gNetPlayerPeer[i] = gNetPlayerPeer[j];
+                                    gNetPlayerPeer[j] = NULL;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    wasm_js_net_status(1, gWasmRoomCode, numplayers, gNetPlayers);
+                    drawWaitingScreen();
+                    break;
+                }
+                case WASM_NET_EVT_ERROR:
+                    netDeinitialize();
+                    netResetToSinglePlayer();
+                    return;
+                default:
+                    if (ev.packet)
+                        enet_packet_destroy(ev.packet);
+                    break;
+                }
+            }
+        }
+
+        wasm_js_net_lock_room();
+        wasm_js_net_status(2, gWasmRoomCode, numplayers, numplayers);
+
+        gInitialNetPlayers = gNetPlayers = numplayers;
+        connecthead = 0;
+        for (int i = 0; i < numplayers - 1; i++)
+            connectpoint2[i] = i + 1;
+        connectpoint2[numplayers - 1] = -1;
+
+        // Broadcast connect info to all clients (target 0xFF)
+        char *pPacket = packet;
+        PutPacketByte(pPacket, BLOOD_SERVICE_CONNECTINFO);
+        PKT_CONNECTINFO connectinfo;
+        connectinfo.numplayers = numplayers;
+        connectinfo.connecthead = connecthead;
+        for (int i = 0; i < numplayers; i++)
+            connectinfo.connectpoint2[i] = connectpoint2[i];
+        PutPacketBuffer(pPacket, &connectinfo, sizeof(connectinfo));
+        wasm_js_net_send(0xFF, BLOOD_ENET_SERVICE, packet, (int)(pPacket - packet));
+
+        // Send assigned player ID to each client
+        myconnectindex = 0;
+        for (int i = 1; i < numplayers; i++)
+        {
+            if (!gNetPlayerPeer[i])
+                continue;
+            char *pIdPacket = packet;
+            PutPacketByte(pIdPacket, BLOOD_SERVICE_CONNECTID);
+            PutPacketByte(pIdPacket, i);
+            wasm_js_net_send((int)(intptr_t)gNetPlayerPeer[i], BLOOD_ENET_SERVICE, packet, (int)(pIdPacket - packet));
+        }
+    }
+    else if (gNetMode == NETWORK_CLIENT)
+    {
+        const char *joinTarget = gNetAddress;
+        if (!joinTarget[0] || Bstrcasecmp(joinTarget, "localhost") == 0 || Bstrcasecmp(joinTarget, "127.0.0.1") == 0)
+        {
+            Bsnprintf(gWasmRoomCode, sizeof(gWasmRoomCode), "%d", gNetPort);
+            joinTarget = gWasmRoomCode;
+        }
+        Bsnprintf(buffer, sizeof(buffer), "Joining Room %s...", joinTarget);
+        LOG_F(INFO, "%s", buffer);
+        if (!bConsole)
+        {
+            viewLoadingScreen(gMenuPicnum, "Bloodbath Lobby", NULL, buffer);
+            videoNextPage();
+        }
+
+        wasm_js_net_join(joinTarget, gNetPort, szPlayerName);
+
+        bool bJoined = false;
+        uint32_t startWait = timerGetTicks();
+        while (!bJoined)
+        {
+            handleevents();
+            if (!bConsole && KB_KeyPressed(sc_Escape))
+            {
+                KB_ClearKeyDown(sc_Escape);
+                netClientDisconnect();
+                netDeinitialize();
+                netResetToSinglePlayer();
+                return;
+            }
+            WasmNetEvent ev;
+            while (wasmPopEvent(&ev))
+            {
+                if (ev.type == WASM_NET_EVT_OPEN)
+                {
+                    bJoined = true;
+                    break;
+                }
+                else if (ev.type == WASM_NET_EVT_ERROR || ev.type == WASM_NET_EVT_PEER_DISCONNECT)
+                {
+                    netDeinitialize();
+                    netResetToSinglePlayer();
+                    return;
+                }
+                if (ev.packet)
+                    enet_packet_destroy(ev.packet);
+            }
+            if (timerGetTicks() - startWait > 8000)
+            {
+                LOG_F(ERROR, "Timed out joining multiplayer room %s", joinTarget);
+                netDeinitialize();
+                netResetToSinglePlayer();
+                return;
+            }
+        }
+
+        bool bWaitServer = true;
+        if (!bConsole)
+        {
+            Bsnprintf(buffer, sizeof(buffer), "Connected to Room %s - Waiting for host...", gWasmRoomCode);
+            viewLoadingScreen(gMenuPicnum, "Bloodbath Lobby", NULL, buffer);
+            videoNextPage();
+        }
+        wasm_js_net_status(3, gWasmRoomCode, 2, kMaxPlayers);
+
+        while (bWaitServer)
+        {
+            handleevents();
+            if (quitevent)
+            {
+                netClientDisconnect();
+                QuitGame();
+            }
+            if (!bConsole && KB_KeyPressed(sc_Escape))
+            {
+                KB_ClearKeyDown(sc_Escape);
+                netClientDisconnect();
+                netDeinitialize();
+                netResetToSinglePlayer();
+                return;
+            }
+            WasmNetEvent ev;
+            while (wasmPopEvent(&ev))
+            {
+                switch (ev.type)
+                {
+                case WASM_NET_EVT_PEER_DISCONNECT:
+                case WASM_NET_EVT_ERROR:
+                    LOG_F(ERROR, "Lost connection to host");
+                    netDeinitialize();
+                    netResetToSinglePlayer();
+                    return;
+                case WASM_NET_EVT_PACKET:
+                    if (ev.channelID == BLOOD_ENET_SERVICE && ev.packet)
+                    {
+                        char *pPacket = (char *)ev.packet->data;
+                        switch (GetPacketByte(pPacket))
+                        {
+                        case BLOOD_SERVICE_CONNECTINFO:
+                        {
+                            PKT_CONNECTINFO *connectinfo = (PKT_CONNECTINFO *)pPacket;
+                            gInitialNetPlayers = gNetPlayers = numplayers = connectinfo->numplayers;
+                            connecthead = connectinfo->connecthead;
+                            for (int i = 0; i < numplayers; i++)
+                                connectpoint2[i] = connectinfo->connectpoint2[i];
+                            break;
+                        }
+                        case BLOOD_SERVICE_CONNECTID:
+                            dassert(numplayers > 1);
+                            myconnectindex = GetPacketByte(pPacket);
+                            bWaitServer = false;
+                            break;
+                        }
+                        enet_packet_destroy(ev.packet);
+                    }
+                    else if (ev.channelID == BLOOD_ENET_GAME && ev.packet)
+                    {
+                        netPostEPacket(ev.packet);
+                    }
+                    else if (ev.packet)
+                    {
+                        enet_packet_destroy(ev.packet);
+                    }
+                    break;
+                default:
+                    if (ev.packet)
+                        enet_packet_destroy(ev.packet);
+                    break;
+                }
+                if (!bWaitServer)
+                    break;
+            }
+        }
+        wasm_js_net_status(2, gWasmRoomCode, numplayers, numplayers);
+        LOG_F(INFO, "Successfully joined Bloodbath room %s as player %d/%d", gWasmRoomCode, myconnectindex + 1, numplayers);
+    }
+    gNetENetInit = true;
+    gGameOptions.nGameType = kGameTypeBloodBath;
+#endif // __EMSCRIPTEN__
 #else
     netResetToSinglePlayer();
 #endif
@@ -1322,6 +1990,7 @@ void netDeinitialize(void)
 {
 #ifndef NETCODE_DISABLE
     gNetENetInit = false;
+#if !defined(__EMSCRIPTEN__)
     if (gNetMode != NETWORK_NONE)
     {
         if (gNetENetServer)
@@ -1337,26 +2006,32 @@ void netDeinitialize(void)
         enet_deinitialize();
     }
     gNetENetServer = gNetENetClient = NULL;
+#else
+    if (gNetMode != NETWORK_NONE)
+    {
+        wasm_js_net_disconnect();
+        wasm_js_net_status(0, "", 1, 1);
+    }
+    wasmClearEvents();
+    while (gNetPacketTail != gNetPacketHead)
+    {
+        enet_packet_destroy(gNetPacketFifo[gNetPacketTail]);
+        gNetPacketTail = (gNetPacketTail + 1) % kENetFifoSize;
+    }
+    for (int p = 0; p < kMaxPlayers; p++)
+        gNetPlayerPeer[p] = NULL;
+#endif
 #endif
 }
-
-#ifndef NETCODE_DISABLE
-void netPostEPacket(ENetPacket *pEPacket)
-{
-    //static int number;
-    //LOG_F(INFO, "netPostEPacket %i", number++);
-    gNetPacketFifo[gNetPacketHead] = pEPacket;
-    gNetPacketHead = (gNetPacketHead+1)%kENetFifoSize;
-}
-#endif
 
 void netUpdate(void)
 {
 #ifndef NETCODE_DISABLE
-    ENetEvent event;
     if (gNetMode == NETWORK_NONE)
         return;
 
+#if !defined(__EMSCRIPTEN__)
+    ENetEvent event;
     if (gNetENetServer)
     {
         enet_host_service(gNetENetServer, NULL, 0);
@@ -1458,6 +2133,112 @@ void netUpdate(void)
         }
         enet_host_service(gNetENetClient, NULL, 0);
     }
+#else
+    WasmNetEvent ev;
+    if (gNetMode == NETWORK_SERVER)
+    {
+        while (wasmPopEvent(&ev))
+        {
+            switch (ev.type)
+            {
+            case WASM_NET_EVT_PEER_DISCONNECT:
+            {
+                int nPlayer;
+                for (nPlayer = connectpoint2[connecthead]; nPlayer >= 0; nPlayer = connectpoint2[nPlayer])
+                    if ((int)(intptr_t)gNetPlayerPeer[nPlayer] == ev.peerId)
+                        break;
+
+                for (int p = 0; p < kMaxPlayers; p++)
+                    if ((int)(intptr_t)gNetPlayerPeer[p] == ev.peerId)
+                        gNetPlayerPeer[p] = NULL;
+                if (nPlayer >= 0)
+                {
+                    char *pPacket = packet;
+                    PutPacketByte(pPacket, 249);
+                    PutPacketDWord(pPacket, nPlayer);
+                    netSendPacketAll(packet, pPacket - packet);
+                    netPlayerQuit(nPlayer);
+                    netWaitForEveryone(0);
+                }
+                if (gNetPlayers <= 1)
+                {
+                    netDeinitialize();
+                    netResetToSinglePlayer();
+                    return;
+                }
+                break;
+            }
+            case WASM_NET_EVT_PACKET:
+                if (!ev.packet)
+                    break;
+                switch (ev.channelID)
+                {
+                case BLOOD_ENET_SERVICE:
+                {
+                    char *pPacket = (char *)ev.packet->data;
+                    if (GetPacketByte(pPacket) != BLOOD_SERVICE_SENDTOID)
+                    {
+                        enet_packet_destroy(ev.packet);
+                        break;
+                    }
+                    int nDest = GetPacketByte(pPacket);
+                    int nSource = GetPacketByte(pPacket);
+                    int nSize = (int)ev.packet->dataLength - 3;
+                    if (nDest >= 0 && nDest < kMaxPlayers && gNetPlayerPeer[nDest] != NULL && nSize >= 0)
+                    {
+                        char relayBuf[1100];
+                        char *pPBuffer = relayBuf;
+                        PutPacketByte(pPBuffer, nSource);
+                        PutPacketBuffer(pPBuffer, pPacket, nSize);
+                        wasm_js_net_send((int)(intptr_t)gNetPlayerPeer[nDest], BLOOD_ENET_GAME, relayBuf, nSize + 1);
+                    }
+                    enet_packet_destroy(ev.packet);
+                    break;
+                }
+                case BLOOD_ENET_GAME:
+                    netPostEPacket(ev.packet);
+                    break;
+                default:
+                    enet_packet_destroy(ev.packet);
+                    break;
+                }
+                break;
+            default:
+                if (ev.packet)
+                    enet_packet_destroy(ev.packet);
+                break;
+            }
+        }
+    }
+    else if (gNetMode == NETWORK_CLIENT)
+    {
+        while (wasmPopEvent(&ev))
+        {
+            switch (ev.type)
+            {
+            case WASM_NET_EVT_PEER_DISCONNECT:
+            case WASM_NET_EVT_ERROR:
+                LOG_F(ERROR, "Lost connection to server");
+                netDeinitialize();
+                netResetToSinglePlayer();
+                gQuitGame = gRestartGame = true;
+                return;
+            case WASM_NET_EVT_PACKET:
+                if (!ev.packet)
+                    break;
+                if (ev.channelID == BLOOD_ENET_GAME)
+                    netPostEPacket(ev.packet);
+                else
+                    enet_packet_destroy(ev.packet);
+                break;
+            default:
+                if (ev.packet)
+                    enet_packet_destroy(ev.packet);
+                break;
+            }
+        }
+    }
+#endif
 #endif
 }
 

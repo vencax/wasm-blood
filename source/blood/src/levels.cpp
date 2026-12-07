@@ -507,11 +507,17 @@ int levelGetMusicIdx(const char *str)
 bool levelTryPlayMusic(int nEpisode, int nLevel, bool bSetLevelSong)
 {
     char buffer[BMAX_PATH];
+    bool bReturn = false;
     if (CDAudioToggle && gEpisodeInfo[nEpisode].levelsInfo[nLevel].SongId > 0 && (!CDAudioFallback || gEpisodeInfo[nEpisode].levelsInfo[nLevel].Song[0] == '\0'))
+    {
         snprintf(buffer, BMAX_PATH, "blood%02i.ogg", gEpisodeInfo[nEpisode].levelsInfo[nLevel].SongId);
-    else
+        bReturn = !!sndPlaySong(buffer, true);
+    }
+    if (!bReturn && gEpisodeInfo[nEpisode].levelsInfo[nLevel].Song[0] != '\0')
+    {
         strncpy(buffer, gEpisodeInfo[nEpisode].levelsInfo[nLevel].Song, BMAX_PATH);
-    bool bReturn = !!sndPlaySong(buffer, true);
+        bReturn = !!sndPlaySong(buffer, true);
+    }
     if (!bReturn || bSetLevelSong)
         strncpy(gGameOptions.zLevelSong, buffer, BMAX_PATH);
     return bReturn;

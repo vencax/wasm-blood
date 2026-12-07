@@ -653,7 +653,7 @@ void fakeMoveDude(spritetype *pSprite)
     PLAYER *pPlayer = NULL;
     int bottom, top;
     if (IsPlayerSprite(pSprite))
-        pPlayer = &gPlayer[pSprite->type-kDudePlayer1];
+        pPlayer = &gPlayer[playerIndexFromDudeType(pSprite->type)];
     dassert(pSprite->type >= kDudeBase && pSprite->type < kDudeMax);
     GetSpriteExtents(pSprite, &top, &bottom);
     top += predict.at58 - pSprite->z;
@@ -1979,9 +1979,9 @@ void viewDrawAimedPlayerName(void)
         spritetype* pSprite = &sprite[gHitInfo.hitsprite];
         if (!IsPlayerSprite(pSprite))
             return;
-        char nPlayer = pSprite->type-kDudePlayer1;
+        char nPlayer = playerIndexFromDudeType(pSprite->type);
         if (powerupCheck(&gPlayer[nPlayer], kPwUpDoppleganger) && !IsTargetTeammate(gView, gPlayer[nPlayer].pSprite)) // if doppleganger powerup is active, set player id as viewer
-            nPlayer = gView->pSprite->type-kDudePlayer1;
+            nPlayer = playerIndexFromDudeType(gView->pSprite->type);
         char* szName = gProfile[nPlayer].name;
         int nPalette = !VanillaMode() ? playerColorPalAimName(gPlayer[nPlayer].teamIdPal) : playerColorPalDefault(gPlayer[nPlayer].teamIdPal);
         viewDrawText(4, szName, 160, 125, -128, nPalette, 1, 1);
@@ -3473,8 +3473,8 @@ tspritetype *viewAddEffect(int nTSprite, VIEW_EFFECT nViewEffect)
     }
     case kViewEffectShowWeapon:
     {
-        dassert(pTSprite->type >= kDudePlayer1 && pTSprite->type <= kDudePlayer8);
-        PLAYER *pPlayer = &gPlayer[pTSprite->type-kDudePlayer1];
+        dassert(IsPlayerSprite(pTSprite));
+        PLAYER *pPlayer = &gPlayer[playerIndexFromDudeType(pTSprite->type)];
         WEAPONICON weaponIcon = gWeaponIcon[pPlayer->curWeapon];
         const int nTile = weaponIcon.nTile;
         if (nTile < 0)
@@ -3622,8 +3622,8 @@ void viewReplacePlayerAsCultist(tspritetype *pTSprite, int nSpriteOrig, int nXSp
     char bReplacedPlayerTile = 0;
     while ((gGameOptions.nGameType != kGameTypeSinglePlayer) && !(gGameOptions.uNetGameFlags&kNetGameFlagCalebOnly)) // replace player caleb sprite with cultist sprite
     {
-        const int nPlayer = IsPlayerSprite(pTSprite) ? (pTSprite->type-kDudePlayer1)&7 : kMaxPlayers;
-        if (!(nPlayer < kMaxPlayers && gProfile[nPlayer].nModel) && !(pTSprite->type == kThingVoodooHead && sprite[nSpriteOrig].inittype >= kDudePlayer1 && sprite[nSpriteOrig].inittype <= kDudePlayer8)) // if profile uses caleb, don't replace sprite
+        const int nPlayer = IsPlayerSprite(pTSprite) ? (playerIndexFromDudeType(pTSprite->type) & (kMaxPlayers - 1)) : kMaxPlayers;
+        if (!(nPlayer < kMaxPlayers && gProfile[nPlayer].nModel) && !(pTSprite->type == kThingVoodooHead && IsPlayerDudeType(sprite[nSpriteOrig].inittype))) // if profile uses caleb, don't replace sprite
             break;
         bReplacedPlayerTile = viewApplyPlayerAsCultist(&nTile);
         if (bReplacedPlayerTile) // set TSprite picnum and adjust tile to floor
@@ -4073,7 +4073,7 @@ void viewProcessSprites(int32_t cX, int32_t cY, int32_t cZ, int32_t cA, int32_t 
             }
 
             if (IsPlayerSprite(pTSprite)) {
-                PLAYER *pPlayer = &gPlayer[pTSprite->type-kDudePlayer1];
+                PLAYER *pPlayer = &gPlayer[playerIndexFromDudeType(pTSprite->type)];
                 const char bIsTeammate = IsTargetTeammate(gView, pPlayer->pSprite);
                 const char bIsDoppleganger = (gGameOptions.nGameType == kGameTypeTeams) && powerupCheck(pPlayer, kPwUpDoppleganger);
                 const char bIsTeammateOrDoppleganger = bIsTeammate || bIsDoppleganger;

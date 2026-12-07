@@ -344,6 +344,9 @@ void LoadSave::SaveGame(char *pzFile)
 #endif
         rename(saveFileName, pzFile);
     }
+#ifdef __EMSCRIPTEN__
+    wasm_sync_fs("Game saved");
+#endif
 }
 
 class MyLoadSave : public LoadSave

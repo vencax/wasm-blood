@@ -372,7 +372,7 @@ HAVE_VORBIS := 1
 HAVE_FLAC := 1
 HAVE_XMP := 1
 RENDERTYPE := SDL
-SDL_TARGET := 2
+SDL_TARGET := 3
 USE_PHYSFS := 0
 USE_MIMALLOC := 1
 
@@ -421,8 +421,8 @@ else ifeq ($(PLATFORM),EMSCRIPTEN)
     override USE_OPENGL := 0
     override NOASM := 1
     override HAVE_GTK2 := 0
-    override NETCODE := 0
-    override HAVE_VORBIS := 0
+    override NETCODE := 1
+    override HAVE_VORBIS := 1
     override HAVE_FLAC := 0
     override STARTUP_WINDOW := 0
     override SDL_STATIC := 0
@@ -954,7 +954,12 @@ ifneq (0,$(HAVE_XMP))
 endif
 
 ifeq ($(RENDERTYPE),SDL)
-    ifeq ($(SDL_TARGET),2)
+    ifeq ($(SDL_TARGET),3)
+        SDLNAME := SDL3
+        SDLCONFIG :=
+        SDLCONFIG_CFLAGS := $(shell $(PKG_CONFIG) --cflags sdl3 2>/dev/null)
+        SDLCONFIG_LIBS := $(shell $(PKG_CONFIG) --libs sdl3 2>/dev/null)
+    else ifeq ($(SDL_TARGET),2)
         SDLCONFIG := sdl2-config
         SDLNAME := SDL2
     else ifeq ($(SDL_TARGET),1)
@@ -975,12 +980,14 @@ ifeq ($(RENDERTYPE),SDL)
 
     ifeq ($(PLATFORM),EMSCRIPTEN)
         override SDLCONFIG :=
+        override SDLCONFIG_CFLAGS :=
+        override SDLCONFIG_LIBS :=
         GAME_DATA_DIR ?= build/shareware
-        COMPILERFLAGS += -sUSE_SDL=2 -fwrapv
-        LINKERFLAGS += -sUSE_SDL=2 -sALLOW_MEMORY_GROWTH=1 -sASYNCIFY -sEXIT_RUNTIME=1
-        LINKERFLAGS += -sSTACK_SIZE=16MB -sINITIAL_MEMORY=256MB -sASYNCIFY_STACK_SIZE=16777216
-        LINKERFLAGS += -sEXPORTED_RUNTIME_METHODS=FS,callMain,ccall,cwrap
-        LINKERFLAGS += -sEXPORTED_FUNCTIONS=_main,_malloc,_free
+        COMPILERFLAGS += -sUSE_SDL=3 -fwrapv
+        LINKERFLAGS += -sUSE_SDL=3 -sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1 -lidbfs.js
+        LINKERFLAGS += -sSTACK_SIZE=16MB -sINITIAL_MEMORY=256MB -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=1
+        LINKERFLAGS += -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,callMain,ccall,cwrap,UTF8ToString,stringToUTF8,HEAPU8
+        LINKERFLAGS += -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_wasm_net_host,_wasm_net_join,_wasm_net_start_now,_wasm_net_disconnect,_wasm_net_on_event,_wasm_net_on_packet,_wasm_gamepad_update,_wasm_select_campaign,_wasm_select_episode,_wasm_get_valid_episode_count,_wasm_is_episode_valid,_wasm_get_active_campaign,_wasm_soft_restart
         ifneq (0,$(EM_SINGLE_FILE))
             LINKERFLAGS += -sSINGLE_FILE=1 --shell-file platform/emscripten/shell.html
             ifneq ($(strip $(GAME_DATA_DIR)),)
@@ -1010,7 +1017,10 @@ ifeq ($(RENDERTYPE),SDL)
             LIBS += -Wl,-framework,$(SDLNAME) -Wl,-rpath -Wl,"@loader_path/../Frameworks"
         endif
     else
-        ifneq ($(SDLCONFIG),)
+        ifneq ($(SDLCONFIG_CFLAGS)$(SDLCONFIG_LIBS),)
+            COMPILERFLAGS += $(SDLCONFIG_CFLAGS)
+            LIBS += $(SDLCONFIG_LIBS)
+        else ifneq ($(SDLCONFIG),)
             ifeq ($(PLATFORM),DARWIN)
                 override SDL_STATIC := 0
             endif

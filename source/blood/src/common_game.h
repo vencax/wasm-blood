@@ -31,6 +31,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "common.h"
 #include "pragmas.h"
 #include "misc.h"
+
+#define kMaxPlayers 16
+
 #include "network.h"
 
 extern int g_useCwd;
@@ -76,7 +79,6 @@ void _consoleSysMsg(const char* pMessage, ...);
 
 #define kMaxTiles MAXTILES
 #define kMaxStatus MAXSTATUS
-#define kMaxPlayers 8
 #define kMaxViewSprites maxspritesonscreen
 
 #define kMaxVoxels MAXVOXELS
@@ -415,6 +417,14 @@ enum {
     kDudeBurningTinyCaleb = 252,
     kDudeBurningBeast = 253,
     kDudeVanillaMax = 254,
+    kDudePlayer9 = 255,
+    kDudePlayer10 = 256,
+    kDudePlayer11 = 257,
+    kDudePlayer12 = 258,
+    kDudePlayer13 = 259,
+    kDudePlayer14 = 260,
+    kDudePlayer15 = 261,
+    kDudePlayer16 = 262,
     kDudeMax,
     
     kMissileBase = 300,
@@ -494,6 +504,22 @@ enum {
     kSoundSector = 709,
     kSoundPlayer = 711,
 };
+
+inline bool IsPlayerDudeType(int type)
+{
+    return (type >= kDudePlayer1 && type <= kDudePlayer8) ||
+           (type >= kDudePlayer9 && type <= kDudePlayer16);
+}
+
+inline int playerIndexFromDudeType(int type)
+{
+    return (type >= kDudePlayer9) ? (type - kDudePlayer9 + 8) : (type - kDudePlayer1);
+}
+
+inline int dudeTypeFromPlayerIndex(int nPlayer)
+{
+    return (nPlayer >= 8) ? (kDudePlayer9 + nPlayer - 8) : (kDudePlayer1 + nPlayer);
+}
 
 // WALL TYPES /////////////////////////////////////////////////
 enum {

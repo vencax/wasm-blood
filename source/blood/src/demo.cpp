@@ -521,6 +521,11 @@ bool CDemo::SetupPlayback(const char *pzFile)
 
 void CDemo::ProcessKeys(void)
 {
+#ifdef __EMSCRIPTEN__
+    netCheckPendingWebAction();
+    if (gQuitGame)
+        return;
+#endif
     switch (gInputMode)
     {
     case INPUT_MODE_1:
@@ -753,9 +758,6 @@ _DEMOPLAYBACK:
             FireProcess();
             ClearBitString(gotpic, 2342);
         }
-#ifdef __EMSCRIPTEN__
-        emscripten_sleep(0);
-#endif
     }
     Close();
 }

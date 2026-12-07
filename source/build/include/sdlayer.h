@@ -9,7 +9,11 @@
 #include "compat.h"
 #include "sdl_inc.h"
 
+#if (SDL_TARGET >= 3)
+#define EDUKE32_SDL_LINKED_PREREQ(x, a, b, c) (true)
+#else
 #define EDUKE32_SDL_LINKED_PREREQ(x, a, b, c) ((x).major > (a) || ((x).major == (a) && ((x).minor > (b) || ((x).minor == (b) && (x).patch >= (c)))))
+#endif
 
 extern int32_t maxrefreshfreq;
 

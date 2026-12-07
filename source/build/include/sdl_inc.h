@@ -13,7 +13,9 @@
 #endif
 
 #if defined SDL_USEFOLDER
-# if SDL_TARGET == 2
+# if SDL_TARGET == 3
+#  include <SDL3/SDL.h>
+# elif SDL_TARGET == 2
 #  include <SDL2/SDL.h>
 #  include <SDL2/SDL_syswm.h>
 # else
@@ -21,9 +23,13 @@
 #  include <SDL/SDL_syswm.h>
 # endif
 #else
-# include "SDL.h"
-# if !defined __APPLE__
-#  include "SDL_syswm.h"
+# if SDL_TARGET == 3
+#  include <SDL3/SDL.h>
+# else
+#  include "SDL.h"
+#  if !defined __APPLE__
+#   include "SDL_syswm.h"
+#  endif
 # endif
 #endif
 
@@ -46,8 +52,23 @@ Minimum required SDL versions:
 #define SDL2_MIN_Z  5
 #define SDL2_REQUIREDVERSION (SDL_VERSIONNUM(SDL2_MIN_X,SDL2_MIN_Y,SDL2_MIN_Z))
 
-#if !(SDL_VERSION_ATLEAST(SDL_MIN_X,SDL_MIN_Y,SDL_MIN_Z))
-#error SDL version found is too old
+#define SDL3_MIN_X  3
+#define SDL3_MIN_Y  0
+#define SDL3_MIN_Z  0
+#define SDL3_REQUIREDVERSION (SDL_VERSIONNUM(SDL3_MIN_X,SDL3_MIN_Y,SDL3_MIN_Z))
+
+#if SDL_TARGET == 3
+# if !(SDL_VERSION_ATLEAST(SDL3_MIN_X,SDL3_MIN_Y,SDL3_MIN_Z))
+#  error SDL version found is too old
+# endif
+#elif SDL_TARGET == 2
+# if !(SDL_VERSION_ATLEAST(SDL2_MIN_X,SDL2_MIN_Y,SDL2_MIN_Z))
+#  error SDL version found is too old
+# endif
+#else
+# if !(SDL_VERSION_ATLEAST(SDL_MIN_X,SDL_MIN_Y,SDL_MIN_Z))
+#  error SDL version found is too old
+# endif
 #endif
 
 #endif	/* SDL_INC_H_ */

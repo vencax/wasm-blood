@@ -1494,6 +1494,8 @@ void SetupDifficultyMenu(void)
 
 void SetupEpisodeMenu(void)
 {
+    menuEpisode.m_nItems = 0;
+    menuEpisode.m_nFocus = -1;
     menuEpisode.Add(&itemEpisodesTitle, false);
     int height;
     gMenuTextMgr.GetFontInfo(1, NULL, NULL, &height);
@@ -1501,6 +1503,8 @@ void SetupEpisodeMenu(void)
     for (int i = 0; i < gEpisodeCount; i++)
     {
         EPISODEINFO *pEpisode = &gEpisodeInfo[i];
+        if (pEpisode->nLevels <= 0 || !pEpisode->levelsInfo[0].Filename[0])
+            continue;
         if (!pEpisode->bloodbath || gGameOptions.nGameType != kGameTypeSinglePlayer)
             nOffset -= 10;
     }
@@ -1509,6 +1513,8 @@ void SetupEpisodeMenu(void)
     for (int i = 0; i < gEpisodeCount; i++)
     {
         EPISODEINFO *pEpisode = &gEpisodeInfo[i];
+        if (pEpisode->nLevels <= 0 || !pEpisode->levelsInfo[0].Filename[0])
+            continue;
         if (!pEpisode->bloodbath || gGameOptions.nGameType != kGameTypeSinglePlayer)
         {
             if (j >= ARRAY_SSIZE(itemEpisodes))
@@ -1530,7 +1536,7 @@ void SetupEpisodeMenu(void)
             bool first = j == 0;
             menuEpisode.Add(&itemEpisodes[j], first);
             if (first)
-                SetupLevelMenuItem(j);
+                SetupLevelMenuItem(i);
             j++;
         }
     }
@@ -4564,10 +4570,18 @@ void SetupNetworkJoinMenu(CGameMenuItemChain *pItem)
 void NetworkHostGame(CGameMenuItemChain *pItem)
 {
     UNREFERENCED_PARAMETER(pItem);
+    if (gDemo.bPlaying)
+        gDemo.Close();
     sndStopSong();
     FX_StopAllSounds();
     UpdateDacs(0, true);
     gNetPlayers = itemNetworkHostPlayerNum.nValue;
+#ifdef __EMSCRIPTEN__
+    if (zNetPortBuffer[0] && Bstrcasecmp(zNetPortBuffer, "23513") != 0)
+        Bstrncpyz(gNetAddress, zNetPortBuffer, sizeof(gNetAddress));
+    else
+        gNetAddress[0] = '\0';
+#endif
     gNetPort = strtoul(zNetPortBuffer, NULL, 10);
     if (!gNetPort)
         gNetPort = kNetDefaultPort;
@@ -4580,6 +4594,8 @@ void NetworkHostGame(CGameMenuItemChain *pItem)
 void NetworkJoinGame(CGameMenuItemChain *pItem)
 {
     UNREFERENCED_PARAMETER(pItem);
+    if (gDemo.bPlaying)
+        gDemo.Close();
     sndStopSong();
     FX_StopAllSounds();
     UpdateDacs(0, true);

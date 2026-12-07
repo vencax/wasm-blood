@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "compat.h"
 #include "build.h"
 #include "controls.h"
+#include "common_game.h"
 
 enum PACKETMODE {
     PACKETMODE_0 = 0,
@@ -40,27 +41,27 @@ enum NETWORKMODE {
 
 #define kNetDefaultPort 23513
 
-extern char packet[576];
+extern char packet[1024];
 extern bool gStartNewGame;
 extern PACKETMODE gPacketMode;
 extern ClockTicks gNetFifoClock;
 extern int gNetFifoTail;
-extern int gNetFifoHead[8];
+extern int gNetFifoHead[kMaxPlayers];
 extern int gPredictTail;
 extern int gNetFifoMasterTail;
-extern GINPUT gFifoInput[256][8];
-extern int myMinLag[8];
+extern GINPUT gFifoInput[256][kMaxPlayers];
+extern int myMinLag[kMaxPlayers];
 extern int otherMinLag;
 extern int myMaxLag;
 extern unsigned int gChecksum[4];
-extern unsigned int gCheckFifo[256][8][4];
-extern int gCheckHead[8];
+extern unsigned int gCheckFifo[256][kMaxPlayers][4];
+extern int gCheckHead[kMaxPlayers];
 extern int gSendCheckTail;
 extern int gCheckTail;
 extern int gInitialNetPlayers;
 extern int gBufferJitter;
-extern int gPlayerTyping[8];
-extern int gPlayerReady[8];
+extern int gPlayerTyping[kMaxPlayers];
+extern int gPlayerReady[kMaxPlayers];
 extern bool bNoResend;
 extern bool gRobust;
 extern bool bOutOfSync;
@@ -182,3 +183,6 @@ void netPlayerQuit(int nPlayer);
 void netUpdate(void);
 void netDeinitialize(void);
 void netBroadcastNewGame(void);
+#ifdef __EMSCRIPTEN__
+void netCheckPendingWebAction(void);
+#endif

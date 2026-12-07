@@ -289,6 +289,7 @@ void CGameMenuMgr::Process(void)
     else if (CONTROL_JoystickEnabled && !key)
     {
         static int32_t joyold = 0;
+        static uint32_t stickNextTick = 0;
         int32_t joy = JOYSTICK_GetControllerButtons();
         JOYSTICK_ClearAllButtons();
         if (joy != joyold)
@@ -324,6 +325,27 @@ void CGameMenuMgr::Process(void)
             }
         }
         joyold = joy;
+
+        if (!event.at0 && joystick.pAxis && joystick.numAxes >= 2)
+        {
+            int32_t ax = joystick.pAxis[0];
+            int32_t ay = joystick.pAxis[1];
+            uint32_t now = timerGetTicks();
+            constexpr int32_t kStickThreshold = 16000;
+            if (klabs(ax) < kStickThreshold && klabs(ay) < kStickThreshold)
+            {
+                stickNextTick = 0;
+            }
+            else if (now >= stickNextTick)
+            {
+                if (klabs(ay) >= klabs(ax))
+                    event.at0 = (ay < 0) ? kMenuEventUp : kMenuEventDown;
+                else
+                    event.at0 = (ax < 0) ? kMenuEventLeft : kMenuEventRight;
+                gGameMenuMgr.m_mouselastactivity = -M_MOUSETIMEOUT;
+                stickNextTick = now + 180;
+            }
+        }
     }
     if ((event.at0 == kMenuEventEscape) && (gSetup.firstlaunch && (pActiveMenu == &menuFirstLaunch))) // do not allow launch menu to close
         event.at0 = 0;

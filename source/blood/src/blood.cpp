@@ -797,8 +797,24 @@ void StartLevel(GAMEOPTIONS *pOpt)
     drawLoadingScreen(gStatsPicnum);
     if (dbLoadMap(pOpt->zLevelName,(int*)&startpos.x,(int*)&startpos.y,(int*)&startpos.z,&startang,&startsectnum,(unsigned int*)&pOpt->uMapCRC))
     {
+#ifdef __EMSCRIPTEN__
+        LOG_F(ERROR, "Failed to load map '%s', returning to main menu", pOpt->zLevelName);
+        gQuitGame = false;
+        gGameStarted = 0;
+        gRestartGame = 1;
+        levelSetupOptions(0, 0);
+        gGameMenuMgr.Push(&menuMain, -1);
+        viewSetMessage("ERROR: Could not load map file.", 10, MESSAGE_PRIORITY_INI);
+        EM_ASM({
+            if (typeof window !== 'undefined' && window.showToast) {
+                window.showToast('Error: Failed to load map (' + UTF8ToString($0) + ')');
+            }
+        }, pOpt->zLevelName);
+        return;
+#else
         gQuitGame = true;
         return;
+#endif
     }
     gWeather.Restart();
     gWeather.LoadPreset(pOpt->nEpisode, pOpt->nLevel, pOpt->uMapCRC);
@@ -1955,6 +1971,9 @@ static int32_t check_filename_casing(void)
 }
 #endif
 
+static bool s_frameJustDrawn = false;
+static int s_nGammaMenu = 40;
+
 int app_main(int argc, char const * const * argv)
 {
     char buffer[BMAX_PATH];
@@ -2266,13 +2285,39 @@ int app_main(int argc, char const * const * argv)
     if (!bQuickStart && !gSetup.quickstart)
         credLogosDos();
     scrSetDac();
+#ifdef __EMSCRIPTEN__
+    bNoDemo = true;
+#endif
+    s_nGammaMenu = !gSetup.quickstart ? 0 : 40;
+    blood_restart_session();
+    LOG_F(INFO, "Initialization complete. Entering main loop.");
+#ifdef __EMSCRIPTEN__
+    emscripten_set_main_loop(blood_main_frame, 0, 1);
+#else
+    while (!gQuitGame)
+    {
+        blood_main_frame();
+    }
+    ready2send = 0;
+    if (gDemo.bRecording)
+        gDemo.Close();
+    ShutDown();
+#endif
+    return 0;
+}
+
+void blood_restart_session(void)
+{
 RESTART:
     netResetState();
     gViewIndex = myconnectindex;
     gMe = gView = &gPlayer[myconnectindex];
     netBroadcastPlayerInfo(myconnectindex);
-    LOG_F(INFO, "Waiting for network players!");
-    netWaitForEveryone(0);
+    if (numplayers > 1)
+    {
+        LOG_F(INFO, "Waiting for network players!");
+        netWaitForEveryone(0);
+    }
     if (gRestartGame)
     {
         // Network error
@@ -2308,205 +2353,27 @@ RESTART:
             gGameMenuMgr.Push(&menuFirstLaunch, -1);
     }
     ready2send = 1;
-    static bool frameJustDrawn;
-    static int nGammaMenu = !gSetup.quickstart ? 0 : 40;
-    while (!gQuitGame)
-    {
-        bool bDraw;
-        if (gGameStarted)
-        {
-            char gameUpdate = false;
-            double const gameUpdateStartTime = timerGetFractionalTicks();
-            while (gPredictTail < gNetFifoHead[myconnectindex] && !gPaused)
-            {
-                viewUpdatePrediction(&gFifoInput[gPredictTail&255][myconnectindex]);
-            }
-            if (numplayers == 1)
-                gBufferJitter = 0;
-            ctrlGetInput();
-            if (totalclock >= gNetFifoClock && ready2send)
-            {
-                do
-                {
-                    if (!frameJustDrawn)
-                        break;
-                    frameJustDrawn = false;
-                    gNetInput = gInput;
-                    gInput = {};
-                    do
-                    {
-                        netGetInput();
-                        gNetFifoClock += kTicsPerFrame;
-                        while (gNetFifoHead[myconnectindex]-gNetFifoTail > gBufferJitter && !gStartNewGame && !gQuitGame)
-                        {
-                            int i;
-                            for (i = connecthead; i >= 0; i = connectpoint2[i])
-                                if (gNetFifoHead[i] == gNetFifoTail)
-                                    break;
-                            if (i >= 0)
-                                break;
-                            faketimerhandler();
-                            ProcessFrame();
-                        }
-                    } while (totalclock >= gNetFifoClock && ready2send);
-                    gameUpdate = true;
-                } while (0);
-            }
-            if (gameUpdate)
-            {
-                g_gameUpdateTime = timerGetFractionalTicks() - gameUpdateStartTime;
-                if (g_gameUpdateAvgTime < 0.f)
-                    g_gameUpdateAvgTime = g_gameUpdateTime;
-                g_gameUpdateAvgTime = ((GAMEUPDATEAVGTIMENUMSAMPLES-1.f)*g_gameUpdateAvgTime+g_gameUpdateTime)/((float) GAMEUPDATEAVGTIMENUMSAMPLES);
-            }
-            bDraw = engineFPSLimit() != 0;
-            if (gQuitRequest && gQuitGame)
-                videoClearScreen(0);
-            else
-            {
-                netCheckSync();
-                if (bDraw)
-                {
-                    viewDrawScreen();
-                    g_gameUpdateAndDrawTime = timerGetFractionalTicks() - gameUpdateStartTime;
-                }
-            }
-        }
-        else
-        {
-            bDraw = engineFPSLimit() != 0;
-            if (bDraw)
-            {
-                videoClearScreen(gMenuColor);
-                if (gGameMenuMgr.m_bActive && (nGammaMenu < 40))
-                    nGammaMenu += 5;
-                else if (!gGameMenuMgr.m_bActive && (nGammaMenu > 0))
-                    nGammaMenu -= 1;
-                static ClockTicks oclock = gFrameClock; gFrameClock = totalclock;
-                rotatesprite(160<<16,100<<16,65536,0,gMenuPicnum,gViewDim ? nGammaMenu : 0,0,0xa,0,0,xdim-1,ydim-1);
-                gFrameClock = oclock;
-            }
-            if (gQuitRequest && !gQuitGame)
-                netBroadcastMyLogoff(gQuitRequest == 2);
-        }
-        if (bDraw)
-        {
-            if (gameHandleEvents() && quitevent)
-            {
-                KB_KeyDown[sc_Escape] = 1;
-                quitevent = 0;
-            }
-            MUSIC_Update();
-            CONTROL_BindsEnabled = gInputMode == INPUT_MODE_0;
-            switch (gInputMode)
-            {
-            case INPUT_MODE_1:
-            {
-                const char bQuickLoadFromMenu = !gGameStarted && (gGameOptions.nGameType == kGameTypeSinglePlayer) && !gGameOptions.bPermaDeath && keyGetState(sc_F9);
-                if (gGameMenuMgr.m_bActive)
-                    gGameMenuMgr.Process();
-                if (bQuickLoadFromMenu)
-                    DoQuickLoad(true);
-                break;
-            }
-            case INPUT_MODE_0:
-                LocalKeys();
-                break;
-            default:
-                break;
-            }
-            if (gQuitGame)
-                continue;
-            if ((gInputMode == INPUT_MODE_0) && gNetNotifyProfileUpdate)
-            {
-                viewSetMessage("Settings will update on next spawn.", 8, MESSAGE_PRIORITY_INI); // 8: gold
-                gNetNotifyProfileUpdate = false;
-            }
+}
 
-            OSD_DispatchQueued();
-
-            if (!gGameStarted)
-                ctrlGetInput();
-
-            switch (gInputMode)
-            {
-            case INPUT_MODE_1:
-                if (gGameMenuMgr.m_bActive)
-                {
-                    if (gGameStarted && gViewDim) // dim background
-                        viewDimScreen();
-                    gGameMenuMgr.Draw();
-                    if (bQuickNetStart)
-                    {
-                        if (gGameMenuMgr.pActiveMenu == &menuNetStart)
-                        {
-                            StartNetGame(NULL);
-                            bQuickNetStart = false;
-                        }
-                    }
-                }
-                break;
-            case INPUT_MODE_2:
-                gPlayerMsg.ProcessKeys();
-                gPlayerMsg.Draw();
-                break;
-            case INPUT_MODE_3:
-            {
-                EPISODEINFO* pEpis = &gEpisodeInfo[gGameOptions.nEpisode];
-                LEVELINFO* pMap = &pEpis->levelsInfo[gGameOptions.nLevel];
-                if (!pMap->showEndScr)
-                {
-                    switch (gGameOptions.nGameType)
-                    {
-                        case kGameTypeSinglePlayer:
-                        case kGameTypeCoop:
-                            if (numplayers > 1)
-                                netWaitForEveryone(0);
-
-                            gEndGameMgr.Finish();
-                            break;
-                        default:
-                            gEndGameMgr.ProcessKeys();
-                            gEndGameMgr.Draw();
-                            break;
-                    }
-                }
-                else
-                {
-                    gEndGameMgr.ProcessKeys();
-                    gEndGameMgr.Draw();
-                }
-                break;
-            }
-            default:
-                break;
-            }
-            frameJustDrawn = true;
-            videoNextPage();
-        }
-        //scrNextPage();
-        if (TestBitString(gotpic, 2342))
-        {
-            FireProcess();
-            ClearBitString(gotpic, 2342);
-        }
-        //if (byte_148e29 && gStartNewGame)
-        //{
-        //    gStartNewGame = 0;
-        //    gQuitGame = 1;
-        //}
-        if (gStartNewGame)
-            StartLevel(&gGameOptions);
+void blood_main_frame(void)
+{
 #ifdef __EMSCRIPTEN__
-        if (!bDraw)
-            emscripten_sleep(0);
-#endif
+    netCheckPendingWebAction();
+    if (gQuitGame && !gRestartGame)
+    {
+        ready2send = 0;
+        if (gDemo.bRecording)
+            gDemo.Close();
+        emscripten_cancel_main_loop();
+        ShutDown();
+        return;
     }
-    ready2send = 0;
-    if (gDemo.bRecording)
-        gDemo.Close();
+#endif
     if (gRestartGame)
     {
+        ready2send = 0;
+        if (gDemo.bRecording)
+            gDemo.Close();
         UpdateDacs(0, true);
         sndStopSong();
         FX_StopAllSounds();
@@ -2515,31 +2382,267 @@ RESTART:
         gRestartGame = 0;
         gGameStarted = 0;
         VanillaModeUpdate();
-        levelSetupOptions(0,0);
-        while (gGameMenuMgr.m_bActive)
-        {
-            gGameMenuMgr.Process();
-            if (engineFPSLimit())
-            {
-                gameHandleEvents();
-                videoClearScreen(0);
-                gGameMenuMgr.Draw();
-                videoNextPage();
-            }
-        }
+        levelSetupOptions(0, 0);
+        gGameMenuMgr.Deactivate();
         if (gGameOptions.nGameType != kGameTypeSinglePlayer)
         {
             if (!gDemo.bRecording && gDemo.nDemosFound > 0 && gGameOptions.nGameType == kGameTypeSinglePlayer && !bNoDemo)
                 gDemo.NextDemo();
-            videoSetViewableArea(0,0,xdim-1,ydim-1);
+            videoSetViewableArea(0, 0, xdim - 1, ydim - 1);
             scrSetDac();
         }
-        goto RESTART;
+        blood_restart_session();
+        return;
     }
-    ShutDown();
 
+    bool bDraw;
+    if (gGameStarted)
+    {
+        char gameUpdate = false;
+        double const gameUpdateStartTime = timerGetFractionalTicks();
+        while (gPredictTail < gNetFifoHead[myconnectindex] && !gPaused)
+        {
+            viewUpdatePrediction(&gFifoInput[gPredictTail&255][myconnectindex]);
+        }
+        if (numplayers == 1)
+            gBufferJitter = 0;
+        ctrlGetInput();
+        if (totalclock >= gNetFifoClock && ready2send)
+        {
+            do
+            {
+                if (!s_frameJustDrawn)
+                    break;
+                s_frameJustDrawn = false;
+                gNetInput = gInput;
+                gInput = {};
+                do
+                {
+                    netGetInput();
+                    gNetFifoClock += kTicsPerFrame;
+                    while (gNetFifoHead[myconnectindex]-gNetFifoTail > gBufferJitter && !gStartNewGame && !gQuitGame)
+                    {
+                        int i;
+                        for (i = connecthead; i >= 0; i = connectpoint2[i])
+                            if (gNetFifoHead[i] == gNetFifoTail)
+                                break;
+                        if (i >= 0)
+                            break;
+                        faketimerhandler();
+                        ProcessFrame();
+                    }
+                } while (totalclock >= gNetFifoClock && ready2send);
+                gameUpdate = true;
+            } while (0);
+        }
+        if (gameUpdate)
+        {
+            g_gameUpdateTime = timerGetFractionalTicks() - gameUpdateStartTime;
+            if (g_gameUpdateAvgTime < 0.f)
+                g_gameUpdateAvgTime = g_gameUpdateTime;
+            g_gameUpdateAvgTime = ((GAMEUPDATEAVGTIMENUMSAMPLES-1.f)*g_gameUpdateAvgTime+g_gameUpdateTime)/((float) GAMEUPDATEAVGTIMENUMSAMPLES);
+        }
+        bDraw = engineFPSLimit() != 0;
+        if (gQuitRequest && gQuitGame)
+            videoClearScreen(0);
+        else
+        {
+            netCheckSync();
+            if (bDraw)
+            {
+                viewDrawScreen();
+                g_gameUpdateAndDrawTime = timerGetFractionalTicks() - gameUpdateStartTime;
+            }
+        }
+    }
+    else
+    {
+        bDraw = engineFPSLimit() != 0;
+        if (bDraw)
+        {
+            videoClearScreen(gMenuColor);
+            if (gGameMenuMgr.m_bActive && (s_nGammaMenu < 40))
+                s_nGammaMenu += 5;
+            else if (!gGameMenuMgr.m_bActive && (s_nGammaMenu > 0))
+                s_nGammaMenu -= 1;
+            static ClockTicks oclock = gFrameClock; gFrameClock = totalclock;
+            rotatesprite(160<<16,100<<16,65536,0,gMenuPicnum,gViewDim ? s_nGammaMenu : 0,0,0xa,0,0,xdim-1,ydim-1);
+            gFrameClock = oclock;
+        }
+        if (gQuitRequest && !gQuitGame)
+            netBroadcastMyLogoff(gQuitRequest == 2);
+    }
+    if (bDraw)
+    {
+        if (gameHandleEvents() && quitevent)
+        {
+            KB_KeyDown[sc_Escape] = 1;
+            quitevent = 0;
+        }
+        MUSIC_Update();
+        CONTROL_BindsEnabled = gInputMode == INPUT_MODE_0;
+        switch (gInputMode)
+        {
+        case INPUT_MODE_1:
+        {
+            const char bQuickLoadFromMenu = !gGameStarted && (gGameOptions.nGameType == kGameTypeSinglePlayer) && !gGameOptions.bPermaDeath && keyGetState(sc_F9);
+            if (gGameMenuMgr.m_bActive)
+                gGameMenuMgr.Process();
+            if (bQuickLoadFromMenu)
+                DoQuickLoad(true);
+            break;
+        }
+        case INPUT_MODE_0:
+            LocalKeys();
+            break;
+        default:
+            break;
+        }
+        if (gQuitGame)
+            return;
+        if ((gInputMode == INPUT_MODE_0) && gNetNotifyProfileUpdate)
+        {
+            viewSetMessage("Settings will update on next spawn.", 8, MESSAGE_PRIORITY_INI); // 8: gold
+            gNetNotifyProfileUpdate = false;
+        }
+
+        OSD_DispatchQueued();
+
+        if (!gGameStarted)
+            ctrlGetInput();
+
+        switch (gInputMode)
+        {
+        case INPUT_MODE_1:
+            if (gGameMenuMgr.m_bActive)
+            {
+                if (gGameStarted && gViewDim) // dim background
+                    viewDimScreen();
+                gGameMenuMgr.Draw();
+                if (bQuickNetStart)
+                {
+                    if (gGameMenuMgr.pActiveMenu == &menuNetStart)
+                    {
+                        StartNetGame(NULL);
+                        bQuickNetStart = false;
+                    }
+                }
+            }
+            break;
+        case INPUT_MODE_2:
+            gPlayerMsg.ProcessKeys();
+            gPlayerMsg.Draw();
+            break;
+        case INPUT_MODE_3:
+        {
+            EPISODEINFO* pEpis = &gEpisodeInfo[gGameOptions.nEpisode];
+            LEVELINFO* pMap = &pEpis->levelsInfo[gGameOptions.nLevel];
+            if (!pMap->showEndScr)
+            {
+                switch (gGameOptions.nGameType)
+                {
+                    case kGameTypeSinglePlayer:
+                    case kGameTypeCoop:
+                        if (numplayers > 1)
+                            netWaitForEveryone(0);
+
+                        gEndGameMgr.Finish();
+                        break;
+                    default:
+                        gEndGameMgr.ProcessKeys();
+                        gEndGameMgr.Draw();
+                        break;
+                }
+            }
+            else
+            {
+                gEndGameMgr.ProcessKeys();
+                gEndGameMgr.Draw();
+            }
+            break;
+        }
+        default:
+            break;
+        }
+        s_frameJustDrawn = true;
+        videoNextPage();
+    }
+    if (TestBitString(gotpic, 2342))
+    {
+        FireProcess();
+        ClearBitString(gotpic, 2342);
+    }
+    if (gStartNewGame)
+        StartLevel(&gGameOptions);
+}
+
+#ifdef __EMSCRIPTEN__
+extern "C" {
+EMSCRIPTEN_KEEPALIVE void wasm_soft_restart(void)
+{
+    gQuitGame = true;
+    gRestartGame = true;
+}
+
+EMSCRIPTEN_KEEPALIVE void wasm_select_campaign(const char *iniName)
+{
+    if (!iniName || !iniName[0]) return;
+    levelOverrideINI(iniName);
+    ScanINIFiles();
+    levelLoadDefaults();
+    SetupEpisodeMenu();
+    gQuitGame = true;
+    gRestartGame = true;
+}
+
+EMSCRIPTEN_KEEPALIVE void wasm_select_episode(int episodeId)
+{
+    if (episodeId >= 0 && episodeId < gEpisodeCount)
+    {
+        if (gEpisodeInfo[episodeId].nLevels <= 0 || !gEpisodeInfo[episodeId].levelsInfo[0].Filename[0])
+        {
+            LOG_F(WARNING, "wasm_select_episode: Episode %d has no maps available (retail data needed)", episodeId + 1);
+            EM_ASM({
+                if (typeof window !== 'undefined' && window.showToast) {
+                    window.showToast('Episode ' + ($0 + 1) + ' requires retail assets (BLOOD.RFF ~60MB).');
+                }
+            }, episodeId);
+            return;
+        }
+        gGameOptions.nEpisode = episodeId;
+        gPacketStartGame.episodeId = episodeId;
+        levelSetupOptions(episodeId, 0);
+        gStartNewGame = 1;
+        gGameMenuMgr.Deactivate();
+    }
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_get_valid_episode_count(void)
+{
+    int count = 0;
+    for (int i = 0; i < gEpisodeCount; i++)
+    {
+        if (gEpisodeInfo[i].nLevels > 0 && gEpisodeInfo[i].levelsInfo[0].Filename[0])
+            count++;
+    }
+    return count;
+}
+
+EMSCRIPTEN_KEEPALIVE int wasm_is_episode_valid(int episodeId)
+{
+    if (episodeId >= 0 && episodeId < gEpisodeCount)
+    {
+        return (gEpisodeInfo[episodeId].nLevels > 0 && gEpisodeInfo[episodeId].levelsInfo[0].Filename[0]) ? 1 : 0;
+    }
     return 0;
 }
+
+EMSCRIPTEN_KEEPALIVE const char* wasm_get_active_campaign(void)
+{
+    return BloodIniFile;
+}
+}
+#endif
 
 static int32_t S_DefineAudioIfSupported(char *fn, const char *name)
 {
@@ -3349,3 +3452,25 @@ void sndPlaySpecialMusicOrNothing(int nMusic)
         strncpy(gGameOptions.zLevelSong, gEpisodeInfo[nEpisode].levelsInfo[nLevel].Song, BMAX_PATH);
     }
 }
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <unistd.h>
+
+extern "C" {
+uid_t getuid(void) { return 0; }
+uid_t geteuid(void) { return 0; }
+gid_t getgid(void) { return 0; }
+gid_t getegid(void) { return 0; }
+}
+
+void wasm_sync_fs(const char *reason)
+{
+    EM_ASM({
+        if (Module.syncFS) {
+            Module.syncFS(UTF8ToString($0));
+        }
+    }, reason ? reason : "sync");
+}
+#endif
+

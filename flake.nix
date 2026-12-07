@@ -23,6 +23,7 @@
             dosbox
             git
             which
+            sdl3
           ];
 
           shellHook = ''

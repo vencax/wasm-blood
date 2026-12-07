@@ -218,6 +218,14 @@ DUDEINFO_EXTRA gDudeInfoExtra[] = {
     { false,  false,  -1, -1, -1, -1, -1, -1 },     // 253
     { false,  false,  0, 4, 0, 4, 0, 4 },           // 254 (seq offsets is dude AI state offsets here!)
     { false,  false,  -1, -1, -1, -1, -1, -1 },     // 255
+    { false,  false,  -1, -1, -1, -1, -1, -1 },     // 256
+    { false,  false,  -1, -1, -1, -1, -1, -1 },     // 257
+    { false,  false,  -1, -1, -1, -1, -1, -1 },     // 258
+    { false,  false,  -1, -1, -1, -1, -1, -1 },     // 259
+    { false,  false,  -1, -1, -1, -1, -1, -1 },     // 260
+    { false,  false,  -1, -1, -1, -1, -1, -1 },     // 261
+    { false,  false,  -1, -1, -1, -1, -1, -1 },     // 262
+    { false,  false,  -1, -1, -1, -1, -1, -1 },     // 263
 
 };
 
@@ -477,7 +485,7 @@ int nnExtGetStartHealth(spritetype* pSpr)
     if (IsDudeSprite(pSpr))
     {
         XSPRITE* pXSpr = xspriRangeIsFine(pSpr->extra) ? &xsprite[pSpr->extra] : NULL;
-        if (IsPlayerSprite(pSpr))       nRetn = gPlayerTemplate[pSpr->type - kDudePlayer1].startHealth;
+        if (IsPlayerSprite(pSpr))       nRetn = gPlayerTemplate[gPlayer[playerIndexFromDudeType(pSpr->type)].lifeMode].startHealth;
         else if (pXSpr && pXSpr->data4) nRetn = pXSpr->data4;
         else                            nRetn = getDudeInfo(pSpr->type)->startHealth;
     }
@@ -538,7 +546,7 @@ char idListProcessFollowSprite(int32_t nSpr)
         {
             if (IsPlayerSprite(pTarg))
             {
-                PLAYER* pPlayer = &gPlayer[pTarg->type - kDudePlayer1];
+                PLAYER* pPlayer = &gPlayer[playerIndexFromDudeType(pTarg->type)];
                 if (powerupCheck(pPlayer, kPwUpShadowCloak) > 0)
                     return kListSKIP;
             }
@@ -741,7 +749,7 @@ bool nnExtIsImmune(spritetype* pSprite, int dmgType, int minScale) {
             return (thingInfo[pSprite->type - kThingBase].dmgControl[dmgType] <= minScale);
         else if (IsDudeSprite(pSprite))
         {
-            if (IsPlayerSprite(pSprite)) return (gPlayer[pSprite->type - kDudePlayer1].damageControl[dmgType]);
+            if (IsPlayerSprite(pSprite)) return (gPlayer[playerIndexFromDudeType(pSprite->type)].damageControl[dmgType]);
             else if (pSprite->type == kDudeModernCustom) return (cdudeGet(pSprite->index)->GetDamage(-1, dmgType) <= minScale);
             else return (getDudeInfo(pSprite->type)->curDamage[dmgType] <= minScale);
         }
@@ -6153,7 +6161,7 @@ PLAYER* getPlayerById(short id) {
         }
 
     // absolute sprite type
-    } else if (id >= kDudePlayer1 && id <= kDudePlayer8) {
+    } else if (IsPlayerDudeType(id)) {
         for (int i = connecthead; i >= 0; i = connectpoint2[i]) {
             if (id == gPlayer[i].pSprite->type)
                 return &gPlayer[i];
@@ -6195,13 +6203,13 @@ bool IsKillableDude(spritetype* pSprite) {
 }
 
 bool isGrown(spritetype* pSprite) {
-    if (powerupCheck(&gPlayer[pSprite->type - kDudePlayer1], kPwUpGrowShroom) > 0) return true;
+    if (IsPlayerSprite(pSprite) && powerupCheck(&gPlayer[playerIndexFromDudeType(pSprite->type)], kPwUpGrowShroom) > 0) return true;
     else if (pSprite->extra >= 0 && xsprite[pSprite->extra].scale >= 512) return true;
     else return false;
 }
 
 bool isShrinked(spritetype* pSprite) {
-    if (powerupCheck(&gPlayer[pSprite->type - kDudePlayer1], kPwUpShrinkShroom) > 0) return true;
+    if (IsPlayerSprite(pSprite) && powerupCheck(&gPlayer[playerIndexFromDudeType(pSprite->type)], kPwUpShrinkShroom) > 0) return true;
     else if (pSprite->extra >= 0 && xsprite[pSprite->extra].scale > 0 && xsprite[pSprite->extra].scale <= 128) return true;
     else return false;
 }
@@ -6637,10 +6645,10 @@ void killEffectGenCallbacks(XSPRITE* pXSource)
                         killEffectGenCallbacks(rxBucket[i].index);
                 }
             }
-            else if (rngok(pXSource->txID, kChannelPlayer0, kChannelPlayer0 + kMaxPlayers - 1))
+            else if (rngok(pXSource->txID, kChannelPlayer0, kChannelPlayer7 + 1))
             {
                 // player sprites
-                PLAYER* pPlayer = getPlayerById(pXSource->txID - kChannelPlayer0);
+                PLAYER* pPlayer = getPlayerById((pXSource->txID - kChannelPlayer0) + 1);
                 if (pPlayer && pPlayer->nSprite >= 0)
                     killEffectGenCallbacks(pPlayer->nSprite);
             }

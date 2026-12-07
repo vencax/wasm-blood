@@ -450,7 +450,7 @@ static void thinkChase(spritetype *pSprite, XSPRITE *pXSprite)
         aiNewState(pSprite, pXSprite, &gargoyleFSearch);
         return;
     }
-    if (IsPlayerSprite(pTarget) && powerupCheck(&gPlayer[pTarget->type-kDudePlayer1], kPwUpShadowCloak) > 0)
+    if (IsPlayerSprite(pTarget) && powerupCheck(&gPlayer[playerIndexFromDudeType(pTarget->type)], kPwUpShadowCloak) > 0)
     {
         aiNewState(pSprite, pXSprite, &gargoyleFSearch);
         return;
@@ -506,7 +506,7 @@ static void thinkChase(spritetype *pSprite, XSPRITE *pXSprite)
                         {
                         case -1:
                             sfxPlay3DSound(pSprite, 1406, 0, 0);
-                            if (IsPlayerSprite(pTarget) && (gPlayer[pTarget->type-kDudePlayer1].posture == 2)) // if crouching, hit the brakes
+                            if (IsPlayerSprite(pTarget) && (gPlayer[playerIndexFromDudeType(pTarget->type)].posture == 2)) // if crouching, hit the brakes
                                 thinkAirBrakes(pSprite->index);
                             aiNewState(pSprite, pXSprite, &gargoyleFSlash);
                             break;
@@ -517,14 +517,14 @@ static void thinkChase(spritetype *pSprite, XSPRITE *pXSprite)
                             if (pSprite->type != sprite[gHitInfo.hitsprite].type && sprite[gHitInfo.hitsprite].type != kDudeGargoyleStone)
                             {
                                 sfxPlay3DSound(pSprite, 1406, 0, 0);
-                                if (IsPlayerSprite(pTarget) && (gPlayer[pTarget->type-kDudePlayer1].posture == 2)) // if crouching, hit the brakes
+                                if (IsPlayerSprite(pTarget) && (gPlayer[playerIndexFromDudeType(pTarget->type)].posture == 2)) // if crouching, hit the brakes
                                     thinkAirBrakes(pSprite->index);
                                 aiNewState(pSprite, pXSprite, &gargoyleFSlash);
                             }
                             break;
                         default:
                             sfxPlay3DSound(pSprite, 1406, 0, 0);
-                            if (IsPlayerSprite(pTarget) && (gPlayer[pTarget->type-kDudePlayer1].posture == 2)) // if crouching, hit the brakes
+                            if (IsPlayerSprite(pTarget) && (gPlayer[playerIndexFromDudeType(pTarget->type)].posture == 2)) // if crouching, hit the brakes
                                 thinkAirBrakes(pSprite->index);
                             aiNewState(pSprite, pXSprite, &gargoyleFSlash);
                             break;
@@ -572,7 +572,7 @@ static void thinkChase(spritetype *pSprite, XSPRITE *pXSprite)
                         switch (hit)
                         {
                         case -1:
-                            if (IsPlayerSprite(pTarget) && (gPlayer[pTarget->type-kDudePlayer1].posture == 2)) // if crouching, hit the brakes
+                            if (IsPlayerSprite(pTarget) && (gPlayer[playerIndexFromDudeType(pTarget->type)].posture == 2)) // if crouching, hit the brakes
                                 thinkAirBrakes(pSprite->index);
                             aiNewState(pSprite, pXSprite, &gargoyleFSlash);
                             break;
@@ -582,13 +582,13 @@ static void thinkChase(spritetype *pSprite, XSPRITE *pXSprite)
                         case 3:
                             if (pSprite->type != sprite[gHitInfo.hitsprite].type && sprite[gHitInfo.hitsprite].type != kDudeGargoyleFlesh)
                             {
-                                if (IsPlayerSprite(pTarget) && (gPlayer[pTarget->type-kDudePlayer1].posture == 2)) // if crouching, hit the brakes
+                                if (IsPlayerSprite(pTarget) && (gPlayer[playerIndexFromDudeType(pTarget->type)].posture == 2)) // if crouching, hit the brakes
                                     thinkAirBrakes(pSprite->index);
                                 aiNewState(pSprite, pXSprite, &gargoyleFSlash);
                             }
                             break;
                         default:
-                            if (IsPlayerSprite(pTarget) && (gPlayer[pTarget->type-kDudePlayer1].posture == 2)) // if crouching, hit the brakes
+                            if (IsPlayerSprite(pTarget) && (gPlayer[playerIndexFromDudeType(pTarget->type)].posture == 2)) // if crouching, hit the brakes
                                 thinkAirBrakes(pSprite->index);
                             aiNewState(pSprite, pXSprite, &gargoyleFSlash);
                             break;
