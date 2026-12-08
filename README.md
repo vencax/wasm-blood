@@ -355,6 +355,27 @@ server {
 
 > **Optional performance tip**: For higher throughput and browser caching, you can let Nginx serve the large static files (`index.html`, `notblood.js`, `notblood.wasm`, `notblood.data`, `favicon.ico`) directly via `root /opt/wasm-blood;` (making sure `application/wasm wasm;` is in your Nginx `mime.types`) and only `proxy_pass` `/ws` and `/api/retail-assets` to `127.0.0.1:8080`.
 
+To copy just the static files served by Nginx to your server:
+
+```bash
+scp index.html notblood.js notblood.wasm notblood.data favicon.ico user@your-server:/opt/wasm-blood/
+```
+
+When serving those static files directly from Nginx, configure caching headers so `index.html` is always revalidated while `notblood.js`, `notblood.wasm`, `notblood.data`, and `favicon.ico` are cached (note that `index.html` also caches `notblood.data` and `notblood.wasm` in IndexedDB and validates them via `HEAD` using Nginx's `ETag`/`Last-Modified`):
+
+```nginx
+location = /index.html {
+    root /opt/wasm-blood;
+    add_header Cache-Control "no-cache";
+}
+
+location ~* \.(js|wasm|data|ico)$ {
+    root /opt/wasm-blood;
+    expires 7d;
+    add_header Cache-Control "public";
+}
+```
+
 ### Important Deployment Notes
 
 - **Use a Dedicated Subdomain (Recommended)**: The web frontend uses root-relative paths for `/ws`, `/api/retail-assets`, and `/retail/*`. Deploying at the root of a domain or subdomain (e.g., `https://blood.example.com/`) works with zero code changes. If you deploy under a subpath (e.g., `https://example.com/blood/`), you must also expose `/ws` (or enter a custom `wss://...` relay URL in the **Bloodbath (MP)** tab) and handle `/api/retail-assets` / `/retail/` accordingly.

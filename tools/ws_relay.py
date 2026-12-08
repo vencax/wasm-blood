@@ -522,13 +522,19 @@ class RelayServer:
         content_type = MIME_OVERRIDES.get(ext) or mimetypes.guess_type(full_path)[0] or "application/octet-stream"
 
         try:
-            file_size = os.path.getsize(full_path)
+            st = os.stat(full_path)
+            file_size = st.st_size
+            etag = f'"{st.st_mtime_ns:x}-{file_size:x}"'
+            last_modified = formatdate(timeval=st.st_mtime, localtime=False, usegmt=True)
+            cache_control = "no-cache" if ext in (".html", ".htm") else "public, max-age=3600"
             resp_headers = [
                 "HTTP/1.1 200 OK",
                 f"Date: {formatdate(timeval=None, localtime=False, usegmt=True)}",
                 f"Content-Type: {content_type}",
                 f"Content-Length: {file_size}",
-                "Cache-Control: no-cache",
+                f"Last-Modified: {last_modified}",
+                f"ETag: {etag}",
+                f"Cache-Control: {cache_control}",
                 "Access-Control-Allow-Origin: *",
                 "Connection: close",
                 "\r\n",

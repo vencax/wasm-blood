@@ -716,6 +716,13 @@
               <tr><td>CD Ambient Audio</td><td>blood02.ogg &ndash; blood09.ogg</td><td><span class="asset-badge shareware">MIDI Fallback</span></td></tr>
             </tbody>
           </table>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08);">
+            <div>
+              <div style="font-size: 0.78rem; color: #ddd;">Engine Browser Cache</div>
+              <div id="engine-cache-info" style="font-size: 0.72rem; color: #999;">Checking IndexedDB...</div>
+            </div>
+            <button id="clear-engine-cache-btn" class="mp-action-btn secondary" style="font-size: 0.72rem; padding: 3px 8px; color: #ff8080;" onclick="window.NotBloodAssetCache && window.NotBloodAssetCache.clear()">Clear Engine Cache</button>
+          </div>
         </div>
       </div>
     </div>
@@ -2344,6 +2351,245 @@
       var loader = document.getElementById('loader-bottom');
       if (loader) loader.classList.remove('fade-out');
     };
+
+    // Persistent IndexedDB cache for large engine assets (notblood.data, notblood.wasm)
+    // Bypasses browser HTTP disk-cache size limits (~50 MB) while validating freshness via HEAD.
+    (function() {
+      var DB_NAME = 'notblood-asset-cache';
+      var DB_VERSION = 1;
+      var STORE_NAME = 'files';
+      var CACHE_TARGETS = {
+        'notblood.data': 'application/octet-stream',
+        'notblood.wasm': 'application/wasm'
+      };
+      var origFetch = window.fetch ? window.fetch.bind(window) : null;
+      var dbPromise = null;
+
+      function openDB() {
+        if (dbPromise) return dbPromise;
+        if (!window.indexedDB) return Promise.reject(new Error('IndexedDB unavailable'));
+        dbPromise = new Promise(function(resolve, reject) {
+          try {
+            var req = indexedDB.open(DB_NAME, DB_VERSION);
+            req.onupgradeneeded = function(ev) {
+              var db = ev.target.result;
+              if (!db.objectStoreNames.contains(STORE_NAME)) {
+                db.createObjectStore(STORE_NAME, { keyPath: 'key' });
+              }
+            };
+            req.onsuccess = function(ev) { resolve(ev.target.result); };
+            req.onerror = function() { reject(req.error || new Error('IndexedDB open error')); };
+          } catch (e) {
+            reject(e);
+          }
+        }).catch(function(err) {
+          dbPromise = null;
+          throw err;
+        });
+        return dbPromise;
+      }
+
+      async function dbGet(key) {
+        var db = await openDB();
+        return new Promise(function(resolve, reject) {
+          var tx = db.transaction(STORE_NAME, 'readonly');
+          var req = tx.objectStore(STORE_NAME).get(key);
+          req.onsuccess = function() { resolve(req.result || null); };
+          req.onerror = function() { reject(req.error); };
+        });
+      }
+
+      async function dbPut(record) {
+        var db = await openDB();
+        return new Promise(function(resolve, reject) {
+          var tx = db.transaction(STORE_NAME, 'readwrite');
+          var req = tx.objectStore(STORE_NAME).put(record);
+          req.onsuccess = function() { resolve(); };
+          req.onerror = function() { reject(req.error); };
+        });
+      }
+
+      async function dbGetAll() {
+        var db = await openDB();
+        return new Promise(function(resolve, reject) {
+          var tx = db.transaction(STORE_NAME, 'readonly');
+          var req = tx.objectStore(STORE_NAME).getAll();
+          req.onsuccess = function() { resolve(req.result || []); };
+          req.onerror = function() { reject(req.error); };
+        });
+      }
+
+      async function dbClear() {
+        var db = await openDB();
+        return new Promise(function(resolve, reject) {
+          var tx = db.transaction(STORE_NAME, 'readwrite');
+          var req = tx.objectStore(STORE_NAME).clear();
+          req.onsuccess = function() { resolve(); };
+          req.onerror = function() { reject(req.error); };
+        });
+      }
+
+      function getTargetKey(url) {
+        if (!url) return null;
+        var clean = url.split('?')[0].split('#')[0];
+        var name = clean.substring(clean.lastIndexOf('/') + 1);
+        return Object.prototype.hasOwnProperty.call(CACHE_TARGETS, name) ? name : null;
+      }
+
+      function isRecordFresh(headHeaders, record) {
+        if (!record || !record.blob) return false;
+        var etag = headHeaders.get('ETag') || '';
+        var lastMod = headHeaders.get('Last-Modified') || '';
+        var contentLen = headHeaders.get('Content-Length') || '';
+
+        if (etag && record.etag) {
+          return etag === record.etag;
+        }
+        if (lastMod && record.lastModified) {
+          if (lastMod !== record.lastModified) return false;
+          if (contentLen && record.contentLength && contentLen !== record.contentLength) return false;
+          return true;
+        }
+        if (contentLen && record.contentLength) {
+          return contentLen === record.contentLength;
+        }
+        return false;
+      }
+
+      async function fetchHead(url) {
+        var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        var timer = controller ? setTimeout(function() { controller.abort(); }, 5000) : null;
+        try {
+          return await origFetch(url, {
+            method: 'HEAD',
+            cache: 'no-store',
+            signal: controller ? controller.signal : undefined
+          });
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }
+
+      async function refreshUI() {
+        var infoEl = document.getElementById('engine-cache-info');
+        if (!infoEl) return;
+        try {
+          var items = await dbGetAll();
+          if (!items.length) {
+            infoEl.textContent = 'Not cached yet (will cache on first load)';
+            return;
+          }
+          var totalBytes = 0;
+          var names = [];
+          for (var i = 0; i < items.length; i++) {
+            if (items[i].blob) totalBytes += items[i].blob.size;
+            names.push(items[i].key);
+          }
+          var mb = (totalBytes / (1024 * 1024)).toFixed(1);
+          infoEl.innerHTML = '<span style="color: #70e000;">&#10004; Cached ' + mb + ' MB</span> (' + names.join(', ') + ')';
+        } catch (e) {
+          infoEl.textContent = 'IndexedDB unavailable';
+        }
+      }
+
+      async function clearCache() {
+        if (!confirm('Clear cached engine files (notblood.data, notblood.wasm)? They will be re-downloaded on next reload.')) return;
+        try {
+          await dbClear();
+          await refreshUI();
+          if (typeof showToast === 'function') showToast('Engine browser cache cleared.');
+        } catch (e) {
+          if (typeof showToast === 'function') showToast('Error clearing engine cache: ' + e);
+        }
+      }
+
+      async function handleCachedFetch(key, input, init) {
+        var url = typeof input === 'string' ? input : input.url;
+        var cached = null;
+        try {
+          cached = await dbGet(key);
+        } catch (e) {
+          console.warn('[NotBlood Cache] IndexedDB read failed, falling back to network:', e);
+          return origFetch(input, init);
+        }
+
+        if (cached && cached.blob) {
+          var useCache = false;
+          try {
+            var headRes = await fetchHead(url);
+            if (headRes && headRes.ok) {
+              useCache = isRecordFresh(headRes.headers, cached);
+            } else if (headRes && headRes.status === 405) {
+              useCache = false;
+            }
+          } catch (headErr) {
+            // Offline or transient network error: serve cached copy if available
+            console.warn('[NotBlood Cache] HEAD check failed for ' + key + ', using cached copy:', headErr);
+            useCache = true;
+          }
+
+          if (useCache) {
+            console.log('[NotBlood Cache] Serving ' + key + ' from IndexedDB (' + cached.blob.size + ' bytes).');
+            if (statusElem) statusElem.textContent = 'Loading cached ' + key + '...';
+            return new Response(cached.blob, {
+              status: 200,
+              statusText: 'OK',
+              headers: {
+                'Content-Type': cached.contentType || CACHE_TARGETS[key],
+                'Content-Length': String(cached.blob.size)
+              }
+            });
+          }
+        }
+
+        var netRes = await origFetch(input, init);
+        if (netRes && netRes.ok && typeof netRes.clone === 'function') {
+          var resClone = netRes.clone();
+          var contentType = netRes.headers.get('Content-Type') || CACHE_TARGETS[key];
+          var etag = netRes.headers.get('ETag') || '';
+          var lastMod = netRes.headers.get('Last-Modified') || '';
+          var contentLen = netRes.headers.get('Content-Length') || '';
+
+          resClone.blob().then(function(blob) {
+            return dbPut({
+              key: key,
+              blob: blob,
+              etag: etag,
+              lastModified: lastMod,
+              contentLength: contentLen || String(blob.size),
+              contentType: contentType,
+              savedAt: Date.now()
+            });
+          }).then(function() {
+            console.log('[NotBlood Cache] Stored ' + key + ' in IndexedDB.');
+            refreshUI();
+          }).catch(function(err) {
+            console.warn('[NotBlood Cache] Failed to store ' + key + ' in IndexedDB:', err);
+          });
+        }
+        return netRes;
+      }
+
+      if (origFetch && window.indexedDB) {
+        window.fetch = function(input, init) {
+          var method = (init && init.method) || (typeof input === 'object' && input && input.method) || 'GET';
+          if (method.toUpperCase() === 'GET') {
+            var url = typeof input === 'string' ? input : (input && input.url) || '';
+            var key = getTargetKey(url);
+            if (key) {
+              return handleCachedFetch(key, input, init);
+            }
+          }
+          return origFetch(input, init);
+        };
+      }
+
+      window.NotBloodAssetCache = {
+        clear: clearCache,
+        refreshUI: refreshUI
+      };
+      refreshUI();
+    })();
 
     // Dynamically load notblood.js from same directory or parent directory
     var script = document.createElement('script');
